@@ -40,7 +40,7 @@
     if (!saved.length) return null;
     const patch = (id, fn) => Store.update((s) => ({ ...s, savedMixes: fn(s.savedMixes, id) }));
     return [el('h4', null, 'Your mixes'), el('ul.my-mixes', null, saved.map((m) => el('li', null,
-      el('button.chip', { onclick: () => { setMix(m.mix); rerender(); } }, '▶'),
+      el('button.chip', { title: 'Play this mix', 'aria-label': 'Play this mix', onclick: () => { setMix(m.mix); rerender(); } }, window.Nook.icon('play')),
       el('input.grow', { value: m.name, maxLength: 30, 'aria-label': 'Mix name', onchange: (e) => {
         const name = e.target.value.trim();
         if (name) patch(m.id, (xs, id) => xs.map((x) => (x.id === id ? { ...x, name } : x)));
@@ -65,13 +65,13 @@
         if (!rows.length) return null;
         return [el('h4', null, group), el('div.mixer', null, rows.map(({ key, label, icon }) => mixRow(key, label, icon, mix[key] || 0)))];
       }),
-      el('button.btn', { onclick: () => saveCurrentMix(rerender) }, '＋ Save this mix'),
+      el('button.btn', { onclick: () => saveCurrentMix(rerender) }, window.Nook.icon('plus'), 'Save this mix'),
       el('p.muted', null, 'Real recordings, looped seamlessly, all stored in Nook so they work offline. Binaural tones need headphones.'));
   }
 
   function mixRow(key, label, icon, value) {
     return el('label', { className: value > 0 ? 'mix-row on' : 'mix-row' },
-      el('span.mix-icon', { 'aria-hidden': 'true' }, icon),
+      el('span.mix-icon', { 'aria-hidden': 'true' }, window.Nook.icon(window.Nook.hasIcon(icon) ? icon : 'waveform')),
       el('span.mix-name', null, label),
       el('input', {
         type: 'range', min: 0, max: 1, step: 0.01, value,
@@ -129,7 +129,7 @@
       style: key === 'solid' ? { background: s.solidColor }
         : thumb ? { background: `linear-gradient(transparent 45%, rgba(0,0,0,.6)), url("${thumb}") center/cover` } : null,
       onclick: () => { if (key === 'custom') upload.click(); else { pickScene(key); rerender(); } },
-    }, el('span', null, key === 'custom' ? '＋ Your picture' : label));
+    }, el('span', null, key === 'custom' ? [window.Nook.icon('plus'), 'Your picture'] : label));
     const bgField = el('div');
     window.Nook.Media.renderBackgroundField(bgField);
     const modeName = { home: 'Home', focus: 'Focus', ambient: 'Ambient' }[mode];
@@ -144,7 +144,7 @@
             pickScene(keys[Math.floor(Math.random() * keys.length)]);
             rerender();
           },
-        }, '🎲 Random')),
+        }, window.Nook.icon('shuffle'), 'Random')),
       Object.entries(byCat).map(([cat, scenes]) => [el('h4', null, cat), el('div.scene-grid', null, scenes.map(tile))]),
       el('label.setting', null, el('span', null, 'Solid colour'),
         el('input', { type: 'color', value: s.solidColor, onchange: (e) => {

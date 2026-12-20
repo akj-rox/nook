@@ -191,9 +191,14 @@
     const recent = sessions.slice(-60);
     if (!recent.length) return el('p.muted', null, 'Each finished focus round plants something here. Leave the tab in strict mode and it wilts.');
     return el('div.garden', null, recent.map((s) => {
-      const plant = s.wilted ? '🥀' : !s.completed ? '🌱' : s.minutes >= 45 ? '🌳' : s.minutes >= 25 ? '🌿' : '🌱';
+      const kind = s.wilted ? 'leaf' : !s.completed ? 'sprout' : s.minutes >= 45 ? 'tree' : s.minutes >= 25 ? 'leaf' : 'sprout';
+      const state = s.wilted ? ' wilted' : !s.completed ? ' unfinished' : '';
       const subj = Store.subjectById(s.subjectId);
-      return el('span.plant', { title: `${new Date(s.startedAt).toLocaleString()} · ${subj ? subj.name : ''} · ${s.minutes}m · ${s.slips} slip(s)` }, plant);
+      return el('span', {
+        className: `plant${state}`,
+        style: { color: subj ? subj.color : 'var(--ink-faint)' },
+        title: `${new Date(s.startedAt).toLocaleString()} · ${subj ? subj.name : ''} · ${s.minutes}m · ${s.slips} slip(s)${s.wilted ? ' · wilted' : ''}`,
+      }, window.Nook.icon(kind));
     }));
   }
 
@@ -214,7 +219,7 @@
       el('div.stat-top', null,
         subjectRing(bySubject(sessions.filter((x) => dayKey(x.startedAt) === dayKey(new Date()))), s.goal),
         el('div.stat-cards', null,
-          el('div.stat', null, el('strong', null, `${s.streak}🔥`), el('small', null, 'day streak')),
+          el('div.stat', null, el('strong', null, s.streak, window.Nook.icon('flame', 'streak-flame')), el('small', null, 'day streak')),
           el('div.stat', null, el('strong', null, fmtMinutes(weekTotal)), el('small', null, 'this week')),
           el('div.stat', null, el('strong', null, focusQuality(sessions)), el('small', null, 'rounds with no tab-switching (last 20)')))),
       el('div.stat-strip', null,

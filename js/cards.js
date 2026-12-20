@@ -71,7 +71,7 @@
     if (!card) {
       const n = reviewing.done;
       reviewing = null;
-      return el('div.review-done', null, el('p', null, `Done — ${n} card${n === 1 ? '' : 's'} reviewed. 🌿`),
+      return el('div.review-done', null, el('p', null, `Done — ${n} card${n === 1 ? '' : 's'} reviewed.`),
         el('button.btn', { onclick: () => render() }, 'Back'));
     }
     const grade = (g) => {
@@ -104,7 +104,7 @@
         el('button.btn.primary', {
           disabled: !due.length,
           onclick: () => { reviewing = { queue: due.map((c) => c.id), revealed: false, done: 0 }; render(); },
-        }, due.length ? `Review ${due.length} due` : 'Nothing due 🎉')),
+        }, due.length ? `Review ${due.length} due` : 'All caught up')),
       el('p.muted', null, `${all.length} card${all.length === 1 ? '' : 's'} here. Cards you know well come back less often.`),
       addForm(),
       all.length ? el('details', null, el('summary', null, 'Browse cards'),

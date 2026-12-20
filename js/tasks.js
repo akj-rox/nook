@@ -107,16 +107,16 @@
           subj ? el('span.dot', { style: { background: subj.color }, title: subj.name }) : null,
           task.subtasks.length ? el('span.pill', null, `${stepsDone}/${task.subtasks.length}`) : null,
           task.estMin ? el('span.pill', { title: 'Focused / estimated' }, `${fmtMinutes(logged)}/${fmtMinutes(task.estMin)}`) : null,
-          task.at ? el('span.pill', { title: 'Planned start' }, `⏰ ${task.at}`) : null,
+          task.at ? el('span.pill', { title: 'Planned start' }, window.Nook.icon('clock'), task.at) : null,
           task.due ? el('span', { className: overdue ? 'pill warn' : 'pill' }, new Date(task.due).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })) : null,
           !task.done ? el('button.icon-btn.tiny', {
             title: inList(task, 'today') ? 'Move to Later' : 'Move to Today',
             onclick: () => patchTask(task.id, { list: inList(task, 'today') ? 'later' : 'today' }),
-          }, inList(task, 'today') ? '↷' : '↶') : null,
+          }, window.Nook.icon(inList(task, 'today') ? 'later' : 'today')) : null,
           !task.done ? el('button.icon-btn.tiny', {
             title: task.id === activeId ? 'This is your now task' : 'Make this your now task',
             onclick: () => window.Nook.pickTask(task),
-          }, task.id === activeId ? '★' : '☆') : null,
+          }, window.Nook.icon('star', task.id === activeId ? 'filled' : '')) : null,
           el('button.icon-btn.tiny', { title: 'Delete', onclick: () => removeTask(task.id) }, '×'))),
       open.has(task.id) ? subtaskList(task) : null);
   }

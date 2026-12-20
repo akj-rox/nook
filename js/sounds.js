@@ -82,11 +82,11 @@
 
   /* Generated in code: plain noise colours and a soft chord. */
   const SOUNDS = {
-    white: plainNoise('white', 'White noise', '⚪'),
-    pink: plainNoise('pink', 'Pink noise', '🌸'),
-    brown: plainNoise('brown', 'Brown noise', '🟤'),
+    white: plainNoise('white', 'White noise', 'waveform'),
+    pink: plainNoise('pink', 'Pink noise', 'waveform'),
+    brown: plainNoise('brown', 'Brown noise', 'waveform'),
     pad: {
-      label: 'Warm pad', icon: '🎹',
+      label: 'Warm pad', icon: 'piano',
       build(out) {
         const notes = [130.81, 164.81, 196.0, 246.94]; // C3 E3 G3 B3, a soft Cmaj7
         const f = filter('lowpass', 900);
@@ -178,7 +178,7 @@
   [['gamma', 'Binaural γ (40 Hz)', 40, ['focus']], ['beta', 'Binaural β (18 Hz)', 18, ['focus']],
     ['alpha', 'Binaural α (10 Hz)', 10, ['relax']], ['theta', 'Binaural θ (6 Hz)', 6, ['relax']],
     ['delta', 'Binaural δ (2 Hz)', 2, ['sleep']]].forEach(([k, label, hz, tags]) => {
-    ALL[`bin-${k}`] = { label, icon: '🎧', group: 'Noise & tones', tags, build: binaural(hz) };
+    ALL[`bin-${k}`] = { label, icon: 'binaural', group: 'Noise & tones', tags, build: binaural(hz) };
   });
 
   function setVolume(key, vol) {

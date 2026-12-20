@@ -3,7 +3,7 @@
 (function () {
   'use strict';
 
-  const { Store, Timer, Sounds, el, svg, mount, fmtClock, toast } = window.Nook;
+  const { Store, Timer, Sounds, el, svg, mount, fmtClock, toast, icon } = window.Nook;
   const RING_R = 118;
   const RING_C = 2 * Math.PI * RING_R;
 
@@ -88,18 +88,18 @@
       label: el('div.time-label'),
       ringFill,
       toggle: el('button.btn.primary.big', { onclick: () => { Timer.toggle(); restoreSoundsOnce(); } }, 'Start'),
-      skip: el('button.icon-btn', { title: 'Skip / stop (S)', onclick: () => Timer.skip() }, '⏭'),
-      reset: el('button.icon-btn', { title: 'Reset (R)', onclick: () => Timer.reset() }, '↺'),
+      skip: el('button.icon-btn', { title: 'Skip / stop (S)', 'aria-label': 'Skip', onclick: () => Timer.skip() }, icon('skip')),
+      reset: el('button.icon-btn', { title: 'Reset (R)', 'aria-label': 'Reset', onclick: () => Timer.reset() }, icon('reset')),
       dots: el('div.round-dots'),
       slips: el('div.slips'),
       presets: el('div.presets'),
-      lap: el('button.icon-btn', { title: 'Lap', hidden: true, onclick: () => { laps = [...laps, Timer.snapshot().elapsedMs]; renderTick(Timer.snapshot()); } }, '⚑'),
+      lap: el('button.icon-btn', { title: 'Lap', hidden: true, onclick: () => { laps = [...laps, Timer.snapshot().elapsedMs]; renderTick(Timer.snapshot()); } }, icon('lap')),
       laps: el('ol.laps'),
     };
     const tools = el('div.focus-tools', null,
-      el('button.chip', { title: 'Floating timer that stays on top of other windows (P)', onclick: () => window.Nook.Pip.open() }, '⧉ Float'),
-      el('button.chip', { title: 'Pin today\'s tasks to the screen', onclick: () => Store.setSetting('pinTasks', !Store.get().settings.pinTasks) }, '📌 Tasks'),
-      el('button.chip', { title: 'Clear mode: hide everything but the timer while it runs (C)', onclick: () => Store.setSetting('clearMode', !Store.get().settings.clearMode) }, '◌ Clear'));
+      el('button.chip', { title: 'Floating timer that stays on top of other windows (P)', onclick: () => window.Nook.Pip.open() }, icon('float'), 'Float'),
+      el('button.chip', { title: 'Pin today\'s tasks to the screen', onclick: () => Store.setSetting('pinTasks', !Store.get().settings.pinTasks) }, icon('pin'), 'Tasks'),
+      el('button.chip', { title: 'Clear mode: hide everything but the timer while it runs (C)', onclick: () => Store.setSetting('clearMode', !Store.get().settings.clearMode) }, icon('clear'), 'Clear'));
     mount(container,
       refs.subject,
       refs.task,
@@ -160,7 +160,7 @@
     mountIf(refs.plantBox, snap.mode === 'focus' ? `p|${Math.round(snap.progress * 100)}|${snap.wilted}|${snap.running}` : `b|${snap.style}`,
       () => (snap.mode === 'focus'
         ? plant(snap.progress, snap.wilted, snap.running)
-        : el('div.break-icon', null, snap.style === 'animedoro' ? '📺' : '☕')));
+        : el('div.break-icon', null, icon(snap.style === 'animedoro' ? 'tv' : 'coffee'))));
     const cycle = s.cyclesBeforeLong;
     mountIf(refs.dots, `${snap.style}|${cycle}|${snap.focusDone}`, () => (snap.style === 'pomodoro'
       ? Array.from({ length: cycle }, (_, i) => el('span', { className: i < snap.focusDone % cycle ? 'on' : '' }))
@@ -188,9 +188,9 @@
   function askRating(record) {
     const rate = (rating) => Store.update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === record.id ? { ...x, rating } : x)) }));
     toast(`${record.minutes} min logged${record.slips ? ` · ${record.slips} slip${record.slips > 1 ? 's' : ''}` : ''}. How was that round?`, [
-      { label: '🔥 Locked in', run: () => rate(3) },
-      { label: '🙂 Okay', run: () => rate(2) },
-      { label: '🌀 Scattered', run: () => rate(1) },
+      { label: 'Locked in', run: () => rate(3) },
+      { label: 'Okay', run: () => rate(2) },
+      { label: 'Scattered', run: () => rate(1) },
     ]);
   }
 
@@ -199,7 +199,7 @@
     if (record) Store.update((s) => ({ ...s, sessions: [...s.sessions, record] }));
     if (completed) {
       Sounds.chime(Store.get().settings.chimeVolume);
-      notify(mode === 'focus' ? 'Round done 🌿' : 'Break over', mode === 'focus' ? `Time for a ${next === 'long' ? 'long ' : ''}break.` : 'Back to it.');
+      notify(mode === 'focus' ? 'Round done' : 'Break over', mode === 'focus' ? `Time for a ${next === 'long' ? 'long ' : ''}break.` : 'Back to it.');
     }
     if (record) askRating(record);
   });

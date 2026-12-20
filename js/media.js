@@ -8,15 +8,15 @@
      Live streams get replaced now and then; if one goes dark, use "Find a stream" and paste the new link. */
   const SP = 'https://open.spotify.com/playlist/';
   const MUSIC_PRESETS = [
-    { emoji: '🎧', label: 'Lofi', note: 'Easy beats, the all-rounder', url: `${SP}4Zjli1P13J5mmSCD5iKAXK` },
-    { emoji: '☔', label: 'Rainy day lofi', note: 'Slower, drizzly lofi', url: `${SP}0owPbYZr8bqzFfpzLmP8UV` },
-    { emoji: '🎹', label: 'Relaxing piano', note: 'No beats: best for reading and writing', url: `${SP}1IE734A2agfLVvkOcL02Al` },
-    { emoji: '🎷', label: 'Jazzhop', note: 'Jazz samples over hip-hop drums', url: `${SP}2kzTQa3FcDDlJhhITcIBpX` },
-    { emoji: '👾', label: 'Video game music', note: 'Calm game soundtracks', url: `${SP}022leh1qff2ArTYAAocO9i` },
-    { emoji: '🥐', label: 'Paris café', note: 'French café songs: good with French revision', url: `${SP}0VvruOaNjMu1B57ZefMf7B` },
-    { emoji: '〰️', label: 'Flocus picks', note: 'Upbeat chill mix', url: `${SP}4wTxU32MgaTXDz1JlcH08C` },
-    { emoji: '🎄', label: 'Holiday lofi', note: 'Festive lofi for December', url: `${SP}0MjjGoktVwQ9npk9almPWn` },
-    { emoji: '📻', label: 'Lofi Girl radio', note: 'YouTube live stream, never ends', url: 'https://www.youtube.com/watch?v=rFZHOHl-L8A' },
+    { icon: 'music', label: 'Lofi', note: 'Easy beats, the all-rounder', url: `${SP}4Zjli1P13J5mmSCD5iKAXK` },
+    { icon: 'cloud-rain', label: 'Rainy day lofi', note: 'Slower, drizzly lofi', url: `${SP}0owPbYZr8bqzFfpzLmP8UV` },
+    { icon: 'piano', label: 'Relaxing piano', note: 'No beats: best for reading and writing', url: `${SP}1IE734A2agfLVvkOcL02Al` },
+    { icon: 'note', label: 'Jazzhop', note: 'Jazz samples over hip-hop drums', url: `${SP}2kzTQa3FcDDlJhhITcIBpX` },
+    { icon: 'gamepad', label: 'Video game music', note: 'Calm game soundtracks', url: `${SP}022leh1qff2ArTYAAocO9i` },
+    { icon: 'croissant', label: 'Paris café', note: 'French café songs: good with French revision', url: `${SP}0VvruOaNjMu1B57ZefMf7B` },
+    { icon: 'note-2', label: 'Flocus picks', note: 'Upbeat chill mix', url: `${SP}4wTxU32MgaTXDz1JlcH08C` },
+    { icon: 'gift', label: 'Holiday lofi', note: 'Festive lofi for December', url: `${SP}0MjjGoktVwQ9npk9almPWn` },
+    { icon: 'radio', label: 'Lofi Girl radio', note: 'YouTube live stream, never ends', url: 'https://www.youtube.com/watch?v=rFZHOHl-L8A' },
   ];
   const STREAM_SEARCH = 'https://www.youtube.com/results?search_query=lofi+study+radio&sp=EgJAAQ%253D%253D';
   const liveChannel = (url) => {
@@ -116,9 +116,9 @@
         className: `music-card${playing === p.url ? ' on' : ''}`,
         onclick: () => Store.setSetting('musicUrl', playing === p.url ? '' : p.url),
         title: playing === p.url ? 'Stop' : `Play ${p.label}`,
-      }, el('span.music-emoji', null, p.emoji),
+      }, el('span.music-emoji', null, window.Nook.icon(p.icon)),
         el('span.music-text', null, el('strong', null, p.label), el('small', null, p.note))))),
-      el('a.chip.ghost', { href: STREAM_SEARCH, target: '_blank', rel: 'noopener' }, 'Find another YouTube stream ↗'),
+      el('a.chip.ghost', { href: STREAM_SEARCH, target: '_blank', rel: 'noopener' }, 'Find another YouTube stream', window.Nook.icon('external')),
       linkField('Your own: any YouTube video or live stream, or a Spotify playlist/album/track', 'musicUrl',
         'https://open.spotify.com/playlist/…  or  https://youtu.be/…', (v) => youtubeId(v) || spotifyEmbed(v) || liveChannel(v)),
       el('p.muted', null, 'The player sits in the corner. Spotify plays only 30-second previews until you log in to Spotify once in this window (a free account is enough). Tap a playing card again to stop.'));

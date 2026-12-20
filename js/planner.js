@@ -69,7 +69,7 @@
         'aria-label': t.done ? `Mark "${t.title}" not done` : `Mark "${t.title}" done`,
         title: t.done ? 'Done. Click to undo' : 'Mark done',
         onclick: () => setTask(t.id, { done: !t.done }),
-      }, t.done ? '✓' : ''),
+      }, t.done ? window.Nook.icon('check') : null),
       el('button.pl-card', { title: 'Make this your now task', onclick: () => window.Nook.pickTask(t) },
         el('span.pl-title', null, t.title),
         el('span.pl-meta', null,

@@ -8,15 +8,15 @@
   const $ = (sel) => document.querySelector(sel);
 
   const PANELS = {
-    tasks: { title: 'Tasks', icon: '✓', key: 't', render: (c) => N.Tasks.render(c) },
-    planner: { title: 'Planner', icon: '🗓', key: 'l', render: (c) => N.Planner.render(c) },
-    sounds: { title: 'Sounds', icon: '♫', key: 'm', render: (c) => N.Panels.renderSounds(c) },
-    music: { title: 'Music', icon: '🎧', render: (c) => N.Media.renderMusic(c) },
-    scenes: { title: 'Scenes', icon: '🏞', render: (c) => N.Panels.renderScenes(c) },
-    cards: { title: 'Flashcards', icon: '🃏', key: 'k', render: (c) => N.Cards.render(c) },
-    desk: { title: 'Desk', icon: '📝', render: (c) => N.Desk.render(c) },
-    stats: { title: 'Stats', icon: '📈', render: (c) => N.Stats.render(c) },
-    settings: { title: 'Settings', icon: '⚙', render: (c) => N.Settings.render(c) },
+    tasks: { title: 'Tasks', icon: 'tasks', key: 't', render: (c) => N.Tasks.render(c) },
+    planner: { title: 'Planner', icon: 'planner', key: 'l', render: (c) => N.Planner.render(c) },
+    sounds: { title: 'Sounds', icon: 'sounds', key: 'm', render: (c) => N.Panels.renderSounds(c) },
+    music: { title: 'Music', icon: 'music', render: (c) => N.Media.renderMusic(c) },
+    scenes: { title: 'Scenes', icon: 'scenes', render: (c) => N.Panels.renderScenes(c) },
+    cards: { title: 'Flashcards', icon: 'cards', key: 'k', render: (c) => N.Cards.render(c) },
+    desk: { title: 'Desk', icon: 'desk', render: (c) => N.Desk.render(c) },
+    stats: { title: 'Stats', icon: 'stats', render: (c) => N.Stats.render(c) },
+    settings: { title: 'Settings', icon: 'settings', render: (c) => N.Settings.render(c) },
   };
 
   let openPanelId = null;
@@ -96,7 +96,7 @@
     $('#quote').textContent = st.settings.showQuote ? N.Desk.quoteOfDay() : '';
     mount($('#home-glance'),
       el('button.glance', { onclick: () => openPanel('stats') }, el('strong', null, fmtMinutes(stats.today)), ` of ${fmtMinutes(stats.goal)} today`),
-      stats.streak ? el('button.glance', { onclick: () => openPanel('stats') }, el('strong', null, `${stats.streak}🔥`), ' streak') : null,
+      stats.streak ? el('button.glance', { onclick: () => openPanel('stats') }, N.icon('flame', 'streak-flame'), el('strong', null, stats.streak), ` day streak`) : null,
       due ? el('button.glance', { onclick: () => openPanel('cards') }, el('strong', null, due), ` card${due > 1 ? 's' : ''} due`) : null,
       next ? el('button.glance', { onclick: () => openPanel('desk') }, el('strong', null, next.days === 0 ? 'Today' : `${next.days}d`), ` to ${next.name}`) : null);
     mount($('#home-task'), task
@@ -118,7 +118,7 @@
       title: p.key ? `${p.title} (${p.key.toUpperCase()})` : p.title,
       'aria-label': p.title,
       onclick: () => (openPanelId === id ? closePanel() : openPanel(id)),
-    }, el('span.dock-icon', { 'aria-hidden': 'true' }, p.icon), el('span.dock-label', null, p.title))));
+    }, el('span.dock-icon', { 'aria-hidden': 'true' }, N.icon(p.icon)), el('span.dock-label', null, p.title))));
   }
 
   function openPanel(id) {
@@ -198,6 +198,7 @@
     document.querySelectorAll('.view-switch button').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
     $('#start-focus').addEventListener('click', () => { setViewMode('focus'); Timer.start(); N.FocusView.restoreSoundsOnce(); });
     $('#panel-close').addEventListener('click', closePanel);
+    $('#fullscreen').append(N.icon('fullscreen'));
     $('#fullscreen').addEventListener('click', toggleFullscreen);
     document.addEventListener('keydown', onKey);
     document.addEventListener('mousemove', wake);
