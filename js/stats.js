@@ -39,18 +39,81 @@
     return { byDay, today, goal: settings.dailyGoalMin, streak: streak(byDay) };
   }
 
-  function ring(fraction) {
+  const SEG_POP = 3.5; // how far a hovered slice slides out, in viewBox units
+  const SEG_GAP = 0.9; // hairline gap between neighbouring slices
+
+  function subjectOf(id) {
+    return Store.subjectById(id) || { name: 'Deleted subject', color: '#888' };
+  }
+
+  // [[subjectId, minutes], ...] for the given sessions, biggest first.
+  function bySubject(sessions) {
+    const totals = sessions.reduce((acc, s) => ({ ...acc, [s.subjectId]: (acc[s.subjectId] || 0) + (s.minutes || 0) }), {});
+    return Object.entries(totals).filter(([, m]) => m > 0).sort((a, b) => b[1] - a[1]);
+  }
+
+  // Today's ring: how far round it goes = progress to the daily goal;
+  // each slice's share of that = that subject's share of today's time.
+  function subjectRing(rows, goal) {
     const r = 34;
     const c = 2 * Math.PI * r;
-    const f = Math.max(0, Math.min(1, fraction));
-    return svg('svg', { viewBox: '0 0 80 80', class: 'ring' },
-      svg('circle', { cx: 40, cy: 40, r, class: 'ring-track' }),
-      svg('circle', { cx: 40, cy: 40, r, class: 'ring-fill', 'stroke-dasharray': `${c * f} ${c}`, transform: 'rotate(-90 40 40)' }));
+    const total = rows.reduce((sum, [, m]) => sum + m, 0);
+    const filled = c * Math.max(0, Math.min(1, total / goal));
+    const defaultLabel = [fmtMinutes(total), `of ${fmtMinutes(goal)}`];
+    const strong = el('strong', null, defaultLabel[0]);
+    const small = el('small', null, defaultLabel[1]);
+    const setLabel = ([a, b]) => { strong.textContent = a; small.textContent = b; };
+
+    let start = 0;
+    const slices = rows.map(([id, min]) => {
+      const len = filled * (min / total);
+      const angle = ((start + len / 2) / c) * 2 * Math.PI; // middle of the slice, in the rotated frame
+      const subj = subjectOf(id);
+      const pct = Math.round((min / total) * 100);
+      const visible = rows.length > 1 ? Math.max(0.5, len - SEG_GAP) : len;
+      const node = svg('circle', {
+        cx: 40, cy: 40, r, class: 'ring-seg', tabindex: 0,
+        stroke: subj.color,
+        'stroke-dasharray': `${visible} ${c}`,
+        'stroke-dashoffset': -start,
+        style: `--dx:${(Math.cos(angle) * SEG_POP).toFixed(2)}px;--dy:${(Math.sin(angle) * SEG_POP).toFixed(2)}px`,
+      }, svg('title', null, `${subj.name}: ${fmtMinutes(min)} (${pct}%)`));
+      const show = () => setLabel([fmtMinutes(min), `${subj.name} · ${pct}%`]);
+      const hide = () => setLabel(defaultLabel);
+      node.addEventListener('pointerenter', show);
+      node.addEventListener('pointerleave', hide);
+      node.addEventListener('focus', show);
+      node.addEventListener('blur', hide);
+      start += len;
+      return node;
+    });
+
+    return el('div.ring-wrap', null,
+      svg('svg', { viewBox: '-5 -5 90 90', class: 'ring' },
+        svg('circle', { cx: 40, cy: 40, r, class: 'ring-track' }),
+        svg('g', { transform: 'rotate(-90 40 40)' }, slices)),
+      el('div.ring-label', null, strong, small));
+  }
+
+  // One bar, split bottom-up into subject colours, clipped to a rounded shape.
+  function stackedBar(daySessions, x, bw, bottom, bh, value, index) {
+    const clipId = `wk-clip-${index}`;
+    const rows = bySubject(daySessions);
+    let y = bottom;
+    const pieces = rows.map(([id, min]) => {
+      const h = (min / value) * bh;
+      y -= h;
+      return svg('rect', { x, y, width: bw, height: h, fill: subjectOf(id).color, class: 'bar-piece' },
+        svg('title', null, `${subjectOf(id).name}: ${fmtMinutes(min)}`));
+    });
+    return svg('g', null,
+      svg('clipPath', { id: clipId }, svg('rect', { x, y: bottom - bh, width: bw, height: bh, rx: 6 })),
+      svg('g', { 'clip-path': `url(#${clipId})` }, pieces));
   }
 
   // Bars are scaled to the daily goal (dashed line), so a bar's height means
   // "how much of the goal", not "compared with the biggest day this week".
-  function weekChart(byDay, goal) {
+  function weekChart(sessions, byDay, goal) {
     const days = lastNDays(7);
     const values = days.map((d) => byDay[dayKey(d)] || 0);
     const max = Math.max(goal, ...values);
@@ -60,16 +123,21 @@
     const TOP = 16; // room for the minute labels above the bars
     const W = 7 * (bw + gap) - gap;
     const goalY = TOP + H - (goal / max) * H;
-    return svg('svg', { viewBox: `0 0 ${W} ${TOP + H + 22}`, class: 'chart' },
+    const PAD = 10; // side room so the outer bars' time labels aren't clipped
+    return svg('svg', { viewBox: `${-PAD} 0 ${W + 2 * PAD} ${TOP + H + 22}`, class: 'chart' },
       svg('line', { x1: 0, x2: W, y1: goalY, y2: goalY, class: 'goal-line' },
         svg('title', null, `Daily goal: ${fmtMinutes(goal)}`)),
       days.map((d, i) => {
         const v = values[i];
         const bh = Math.max(2, (v / max) * H);
         const x = i * (bw + gap);
-        return svg('g', null,
-          svg('rect', { x, y: TOP + H - bh, width: bw, height: bh, rx: 6, class: i === 6 ? 'bar today' : 'bar' },
-            svg('title', null, `${d.toDateString()}: ${fmtMinutes(v)}`)),
+        const key = dayKey(d);
+        const bar = v > 0
+          ? stackedBar(sessions.filter((s) => dayKey(s.startedAt) === key), x, bw, TOP + H, bh, v, i)
+          : svg('rect', { x, y: TOP + H - bh, width: bw, height: bh, rx: 1, class: 'bar' });
+        return svg('g', { class: i === 6 ? 'day today' : 'day' },
+          svg('title', null, `${d.toDateString()}: ${fmtMinutes(v)}`),
+          bar,
           v > 0 ? svg('text', { x: x + bw / 2, y: TOP + H - bh - 4, class: 'bar-val' }, fmtMinutes(v)) : null,
           svg('text', { x: x + bw / 2, y: TOP + H + 16, class: 'axis' }, d.toLocaleDateString(undefined, { weekday: 'narrow' })));
       }));
@@ -144,8 +212,7 @@
     const longest = longestThisWeek(sessions);
     mount(container,
       el('div.stat-top', null,
-        el('div.ring-wrap', null, ring(s.today / s.goal),
-          el('div.ring-label', null, el('strong', null, fmtMinutes(s.today)), el('small', null, `of ${fmtMinutes(s.goal)}`))),
+        subjectRing(bySubject(sessions.filter((x) => dayKey(x.startedAt) === dayKey(new Date()))), s.goal),
         el('div.stat-cards', null,
           el('div.stat', null, el('strong', null, `${s.streak}🔥`), el('small', null, 'day streak')),
           el('div.stat', null, el('strong', null, fmtMinutes(weekTotal)), el('small', null, 'this week')),
@@ -153,7 +220,7 @@
       el('div.stat-strip', null,
         el('div.stat', null, el('strong', null, fmtMinutes(monthTotal)), el('small', null, 'last 30 days')),
         el('div.stat', null, el('strong', null, longest ? fmtMinutes(longest) : '—'), el('small', null, 'longest session this week'))),
-      el('h4', null, 'Last 7 days'), weekChart(s.byDay, s.goal),
+      el('h4', null, 'Last 7 days'), weekChart(sessions, s.byDay, s.goal),
       el('div.row', null, el('h4', null, 'By subject'),
         el('div.segmented.small-seg', null, [7, 30].map((d) => el('button', {
           className: rangeDays === d ? 'on' : '', onclick: () => { rangeDays = d; render(container); },
