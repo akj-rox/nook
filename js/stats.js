@@ -48,22 +48,30 @@
       svg('circle', { cx: 40, cy: 40, r, class: 'ring-fill', 'stroke-dasharray': `${c * f} ${c}`, transform: 'rotate(-90 40 40)' }));
   }
 
-  function weekChart(byDay) {
+  // Bars are scaled to the daily goal (dashed line), so a bar's height means
+  // "how much of the goal", not "compared with the biggest day this week".
+  function weekChart(byDay, goal) {
     const days = lastNDays(7);
     const values = days.map((d) => byDay[dayKey(d)] || 0);
-    const max = Math.max(60, ...values);
+    const max = Math.max(goal, ...values);
     const bw = 28;
     const gap = 14;
     const H = 110;
-    return svg('svg', { viewBox: `0 0 ${7 * (bw + gap)} ${H + 22}`, class: 'chart' },
+    const TOP = 16; // room for the minute labels above the bars
+    const W = 7 * (bw + gap) - gap;
+    const goalY = TOP + H - (goal / max) * H;
+    return svg('svg', { viewBox: `0 0 ${W} ${TOP + H + 22}`, class: 'chart' },
+      svg('line', { x1: 0, x2: W, y1: goalY, y2: goalY, class: 'goal-line' },
+        svg('title', null, `Daily goal: ${fmtMinutes(goal)}`)),
       days.map((d, i) => {
         const v = values[i];
         const bh = Math.max(2, (v / max) * H);
         const x = i * (bw + gap);
         return svg('g', null,
-          svg('rect', { x, y: H - bh, width: bw, height: bh, rx: 6, class: i === 6 ? 'bar today' : 'bar' },
+          svg('rect', { x, y: TOP + H - bh, width: bw, height: bh, rx: 6, class: i === 6 ? 'bar today' : 'bar' },
             svg('title', null, `${d.toDateString()}: ${fmtMinutes(v)}`)),
-          svg('text', { x: x + bw / 2, y: H + 16, class: 'axis' }, d.toLocaleDateString(undefined, { weekday: 'narrow' })));
+          v > 0 ? svg('text', { x: x + bw / 2, y: TOP + H - bh - 4, class: 'bar-val' }, fmtMinutes(v)) : null,
+          svg('text', { x: x + bw / 2, y: TOP + H + 16, class: 'axis' }, d.toLocaleDateString(undefined, { weekday: 'narrow' })));
       }));
   }
 
@@ -91,17 +99,24 @@
     }));
   }
 
+  // One row per week, newest week on top; columns run Monday → Sunday.
   function heatmap(byDay) {
+    const CELL = 14;
+    const HEAD = 14; // row of day letters
     const days = lastNDays(84);
     const offset = (days[0].getDay() + 6) % 7; // weeks start on Monday
+    const weeks = Math.ceil((days.length + offset) / 7);
+    const header = ['M', 'T', 'W', 'T', 'F', 'S', 'S'].map((letter, col) =>
+      svg('text', { x: col * CELL + 5.5, y: 10, class: 'axis' }, letter));
     const cells = days.map((d, i) => {
       const v = byDay[dayKey(d)] || 0;
       const level = v === 0 ? 0 : v < 30 ? 1 : v < 90 ? 2 : v < 180 ? 3 : 4;
       const idx = i + offset;
-      return svg('rect', { x: Math.floor(idx / 7) * 14, y: (idx % 7) * 14, width: 11, height: 11, rx: 3, class: `heat l${level}` },
+      const row = weeks - 1 - Math.floor(idx / 7);
+      return svg('rect', { x: (idx % 7) * CELL, y: HEAD + row * CELL, width: 11, height: 11, rx: 3, class: `heat l${level}` },
         svg('title', null, `${d.toDateString()}: ${fmtMinutes(v)}`));
     });
-    return svg('svg', { viewBox: `0 0 ${13 * 14} ${7 * 14}`, class: 'heatmap' }, cells);
+    return svg('svg', { viewBox: `0 0 ${7 * CELL} ${HEAD + weeks * CELL}`, class: 'heatmap' }, header, cells);
   }
 
   function garden(sessions) {
@@ -138,7 +153,7 @@
       el('div.stat-strip', null,
         el('div.stat', null, el('strong', null, fmtMinutes(monthTotal)), el('small', null, 'last 30 days')),
         el('div.stat', null, el('strong', null, longest ? fmtMinutes(longest) : '—'), el('small', null, 'longest session this week'))),
-      el('h4', null, 'Last 7 days'), weekChart(s.byDay),
+      el('h4', null, 'Last 7 days'), weekChart(s.byDay, s.goal),
       el('div.row', null, el('h4', null, 'By subject'),
         el('div.segmented.small-seg', null, [7, 30].map((d) => el('button', {
           className: rangeDays === d ? 'on' : '', onclick: () => { rangeDays = d; render(container); },
