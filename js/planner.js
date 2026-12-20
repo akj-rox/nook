@@ -1,21 +1,21 @@
-/* Nook — day planner: today's tasks laid out on a timeline by start time, with the focus you
-   actually logged beside them, and planned vs. done per subject. */
+/* Nook — day planner. Today as one vertical agenda: scheduled tasks in time order on a
+   subject-coloured rail, the free gaps between them, the focus you actually logged, and a
+   "now" marker. Below: tasks without a time, and planned vs done per subject. */
 (function () {
   'use strict';
 
   const { Store, el, mount, fmtMinutes, dayKey, pad } = window.Nook;
-  const DAY_START_H = 6;
-  const DAY_END_H = 24;
-  const PX_PER_MIN = 1.1;
   const DEFAULT_BLOCK_MIN = 30;
+  const MIN_GAP_SHOWN = 15; // free gaps shorter than this aren't worth a row
+  const FALLBACK = { name: 'Other', color: '#999' };
 
   const toMin = (hhmm) => {
     const [h, m] = hhmm.split(':').map(Number);
     return h * 60 + m;
   };
-  const top = (minOfDay) => (minOfDay - DAY_START_H * 60) * PX_PER_MIN;
   const minOfDay = (ts) => { const d = new Date(ts); return d.getHours() * 60 + d.getMinutes(); };
   const fmtHM = (min) => `${pad(Math.floor(min / 60) % 24)}:${pad(min % 60)}`;
+  const subjectOf = (id) => Store.subjectById(id) || FALLBACK;
 
   function todaysData() {
     const st = Store.get();
@@ -25,47 +25,108 @@
     return { st, tasks, sessions };
   }
 
-  function timeline(tasks, sessions) {
-    const hours = Array.from({ length: DAY_END_H - DAY_START_H + 1 }, (_, i) => DAY_START_H + i);
-    const nowMin = minOfDay(Date.now());
-    const height = (DAY_END_H - DAY_START_H) * 60 * PX_PER_MIN;
+  const setTask = (id, patch) => Store.update((s) => ({ ...s, tasks: s.tasks.map((x) => (x.id === id ? { ...x, ...patch } : x)) }));
+
+  // Everything that happens at a time today, as plain entries sorted by start.
+  function entries(tasks, sessions) {
     const planned = tasks.filter((t) => t.at).map((t) => {
-      const subj = Store.subjectById(t.subjectId);
       const start = toMin(t.at);
-      const len = t.estMin || DEFAULT_BLOCK_MIN;
-      return el('button', {
-        className: `tl-block${t.done ? ' done' : ''}${t.id === Store.get().activeTaskId ? ' active' : ''}`,
-        style: { top: `${top(start)}px`, height: `${Math.max(18, len * PX_PER_MIN)}px`, borderColor: subj ? subj.color : '#999', background: subj ? `${subj.color}33` : '' },
-        title: `${t.title} · ${fmtHM(start)}–${fmtHM(start + len)} · click to make it your now task`,
-        onclick: () => window.Nook.pickTask(t),
-      }, el('span', null, `${t.at} ${t.title}`));
+      return { kind: 'task', start, end: start + (t.estMin || DEFAULT_BLOCK_MIN), task: t };
     });
     const logged = sessions.map((s) => {
-      const subj = Store.subjectById(s.subjectId);
       const start = minOfDay(s.startedAt);
-      return el('div.tl-log', {
-        style: { top: `${top(start)}px`, height: `${Math.max(4, s.minutes * PX_PER_MIN)}px`, background: subj ? subj.color : '#999' },
-        title: `${subj ? subj.name : ''} · ${s.minutes}m at ${fmtHM(start)}`,
-      });
+      return { kind: 'log', start, end: start + (s.minutes || 0), session: s };
     });
-    const scroller = el('div.timeline', null,
-      el('div.tl-inner', { style: { height: `${height}px` } },
-        hours.map((h) => el('div.tl-hour', { style: { top: `${top(h * 60)}px` } }, el('span', null, `${pad(h % 24)}:00`))),
-        el('div.tl-col', null, planned),
-        el('div.tl-logcol', { title: 'Focus you actually logged' }, logged),
-        nowMin >= DAY_START_H * 60 ? el('div.tl-now', { style: { top: `${top(nowMin)}px` } }) : null));
-    requestAnimationFrame(() => { scroller.scrollTop = Math.max(0, top(nowMin) - 120); });
-    return scroller;
+    return [...planned, ...logged].sort((a, b) => a.start - b.start || (a.kind === 'task' ? -1 : 1));
+  }
+
+  // Adds "free" gaps between planned tasks and the "now" marker in its place.
+  function withGapsAndNow(list, nowMin) {
+    const out = [];
+    let busyUntil = null;
+    let nowPlaced = false;
+    list.forEach((e) => {
+      if (!nowPlaced && e.start > nowMin) { out.push({ kind: 'now', start: nowMin }); nowPlaced = true; }
+      if (e.kind === 'task' && busyUntil !== null && e.start - busyUntil >= MIN_GAP_SHOWN) {
+        out.push({ kind: 'gap', start: busyUntil, minutes: e.start - busyUntil });
+      }
+      out.push(e);
+      if (e.kind === 'task') busyUntil = Math.max(busyUntil ?? e.end, e.end);
+    });
+    if (!nowPlaced) out.push({ kind: 'now', start: nowMin });
+    return out;
+  }
+
+  function taskRow(e, nowMin, activeId) {
+    const t = e.task;
+    const subj = subjectOf(t.subjectId);
+    const live = !t.done && nowMin >= e.start && nowMin < e.end;
+    const missed = !t.done && nowMin >= e.end;
+    const cls = ['pl-row', 'pl-task', t.done && 'done', live && 'live', missed && 'missed', t.id === activeId && 'active'].filter(Boolean).join(' ');
+    return el('li', { className: cls, style: { '--c': subj.color } },
+      el('div.pl-time', null, el('strong', null, fmtHM(e.start)), el('small', null, fmtHM(e.end))),
+      el('button.pl-node', {
+        'aria-label': t.done ? `Mark "${t.title}" not done` : `Mark "${t.title}" done`,
+        title: t.done ? 'Done. Click to undo' : 'Mark done',
+        onclick: () => setTask(t.id, { done: !t.done }),
+      }, t.done ? '✓' : ''),
+      el('button.pl-card', { title: 'Make this your now task', onclick: () => window.Nook.pickTask(t) },
+        el('span.pl-title', null, t.title),
+        el('span.pl-meta', null,
+          el('span', null, subj.name),
+          el('span', null, fmtMinutes(e.end - e.start)),
+          live ? el('span.pl-badge', null, 'on now') : null,
+          missed ? el('span.pl-badge.soft', null, 'missed') : null,
+          t.id === activeId ? el('span.pl-badge', null, 'now task') : null),
+        live ? el('span.pl-progress', null, el('span', { style: { width: `${((nowMin - e.start) / (e.end - e.start)) * 100}%` } })) : null));
+  }
+
+  function logRow(e) {
+    const subj = subjectOf(e.session.subjectId);
+    return el('li.pl-row.pl-log', { style: { '--c': subj.color } },
+      el('div.pl-time', null, el('small', null, fmtHM(e.start))),
+      el('span.pl-dot'),
+      el('span.pl-logtext', null, `Focused ${fmtMinutes(e.session.minutes)} · ${subj.name}`));
+  }
+
+  function row(e, nowMin, activeId) {
+    if (e.kind === 'task') return taskRow(e, nowMin, activeId);
+    if (e.kind === 'log') return logRow(e);
+    if (e.kind === 'gap') return el('li.pl-row.pl-gap', null, el('div.pl-time'), el('span.pl-gapline'), el('span', null, `${fmtMinutes(e.minutes)} free`));
+    return el('li.pl-row.pl-now', null, el('div.pl-time', null, el('strong', null, fmtHM(e.start))), el('span.pl-nowdot'), el('span.pl-nowline', null, 'Now'));
+  }
+
+  function agenda(tasks, sessions, activeId) {
+    const nowMin = minOfDay(Date.now());
+    const list = entries(tasks, sessions);
+    if (!list.some((e) => e.kind === 'task')) {
+      return el('div.pl-empty', null,
+        el('strong', null, 'Nothing scheduled yet'),
+        el('p.muted', null, 'Give a task a start time below and it joins today\'s agenda.'));
+    }
+    return el('ol.pl-agenda', null, withGapsAndNow(list, nowMin).map((e) => row(e, nowMin, activeId)));
+  }
+
+  function summary(tasks, sessions) {
+    const scheduled = tasks.filter((t) => t.at);
+    const done = scheduled.filter((t) => t.done).length;
+    const planned = tasks.reduce((sum, t) => sum + (t.estMin || 0), 0);
+    const focused = sessions.reduce((sum, s) => sum + (s.minutes || 0), 0);
+    return el('div.pl-summary', null,
+      el('div', null, el('strong', null, `${done}/${scheduled.length}`), el('small', null, 'blocks done')),
+      el('div', null, el('strong', null, fmtMinutes(focused)), el('small', null, 'focused')),
+      el('div', null, el('strong', null, planned ? fmtMinutes(planned) : '—'), el('small', null, 'planned')));
   }
 
   function unscheduled(tasks) {
     const open = tasks.filter((t) => !t.done && !t.at);
     if (!open.length) return null;
-    return [el('h4', null, 'Not scheduled yet'), el('ul.unscheduled', null, open.map((t) => el('li', null,
-      el('span', null, t.title),
+    return [el('h4', null, 'Not scheduled yet'), el('ul.pl-inbox', null, open.map((t) => el('li', { style: { '--c': subjectOf(t.subjectId).color } },
+      el('span.pl-dot'),
+      el('span.pl-title', null, t.title),
       el('input', {
         type: 'time', 'aria-label': `Start time for ${t.title}`,
-        onchange: (e) => Store.update((s) => ({ ...s, tasks: s.tasks.map((x) => (x.id === t.id ? { ...x, at: e.target.value } : x)) })),
+        onchange: (e) => e.target.value && setTask(t.id, { at: e.target.value }),
       }))))];
   }
 
@@ -74,22 +135,23 @@
     const done = sessions.reduce((a, s) => ({ ...a, [s.subjectId]: (a[s.subjectId] || 0) + s.minutes }), {});
     const ids = [...new Set([...Object.keys(planned), ...Object.keys(done)])].filter((id) => planned[id] || done[id]);
     if (!ids.length) return null;
-    return [el('h4', null, 'Planned vs done today'), el('div.pvd', null, ids.map((id) => {
-      const subj = Store.subjectById(id) || { name: 'Other', color: '#999' };
+    return [el('h4', null, 'Planned vs done today'), el('div.subject-bars.pvd-bars', null, ids.map((id) => {
+      const subj = subjectOf(id);
       const p = planned[id] || 0;
       const d = done[id] || 0;
-      return el('div.pvd-row', null,
-        el('span.dot', { style: { background: subj.color } }),
+      const fill = p ? Math.min(1, d / p) : 1;
+      return el('div.sbar', null,
         el('span.sbar-name', null, subj.name),
-        el('span.muted', null, `${fmtMinutes(d)} / ${p ? fmtMinutes(p) : '—'}`));
+        el('span.sbar-track', null, el('span.sbar-fill', { style: { width: `${fill * 100}%`, background: subj.color } })),
+        el('span.sbar-val', null, `${fmtMinutes(d)} / ${p ? fmtMinutes(p) : '—'}`));
     }))];
   }
 
   function render(container) {
-    const { tasks, sessions } = todaysData();
+    const { st, tasks, sessions } = todaysData();
     mount(container,
-      el('p.muted', null, 'Give tasks a start time and they land on the timeline. Coloured bars on the right are focus you really logged.'),
-      timeline(tasks, sessions),
+      summary(tasks, sessions),
+      agenda(tasks, sessions, st.activeTaskId),
       unscheduled(tasks),
       plannedVsDone(tasks, sessions));
   }

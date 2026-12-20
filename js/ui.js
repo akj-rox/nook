@@ -28,7 +28,10 @@
     Object.entries(attrs || {}).forEach(([k, v]) => {
       if (v === undefined || v === null || v === false) return;
       if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
-      else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
+      else if (k === 'style' && typeof v === 'object') {
+        // custom properties (--x) need setProperty; plain assignment ignores them
+        Object.entries(v).forEach(([prop, val]) => (prop.startsWith('--') ? node.style.setProperty(prop, val) : (node.style[prop] = val)));
+      }
       else if (k === 'dataset' && typeof v === 'object') Object.assign(node.dataset, v);
       else if (k in node && k !== 'list') node[k] = v;
       else node.setAttribute(k, v === true ? '' : v);
