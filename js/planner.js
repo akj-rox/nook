@@ -113,7 +113,7 @@
     const planned = tasks.reduce((sum, t) => sum + (t.estMin || 0), 0);
     const focused = sessions.reduce((sum, s) => sum + (s.minutes || 0), 0);
     return el('div.pl-summary', null,
-      el('div', null, el('strong', null, `${done}/${scheduled.length}`), el('small', null, 'blocks done')),
+      el('div', null, el('strong', null, `${done}/${scheduled.length}`), el('small', null, 'timed tasks done')),
       el('div', null, el('strong', null, fmtMinutes(focused)), el('small', null, 'focused')),
       el('div', null, el('strong', null, planned ? fmtMinutes(planned) : '—'), el('small', null, 'planned')));
   }
@@ -150,6 +150,7 @@
   function render(container) {
     const { st, tasks, sessions } = todaysData();
     mount(container,
+      window.Nook.Autopilot ? window.Nook.Autopilot.renderPlan() : null,
       summary(tasks, sessions),
       agenda(tasks, sessions, st.activeTaskId),
       unscheduled(tasks),

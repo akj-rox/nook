@@ -53,6 +53,7 @@
       cyclesBeforeLong: 4,
       autoStartBreaks: true,
       autoStartFocus: false,
+      autopilotAutoStart: false, // start the next planned block by itself when a break ends
       strictMode: false,
       strictGraceSec: 15,
       dailyGoalMin: 120,
@@ -78,6 +79,8 @@
     subjectsVersion: SUBJECTS_VERSION,
     activeSubjectId: 'math',
     activeTaskId: null,
+    activeBlockId: null, // the block of today's plan the timer is set up for
+    timerBeforePlan: null, // the user's own timer settings, put back when the plan is over
     tasks: [],
     sessions: [],
     countdowns: [],

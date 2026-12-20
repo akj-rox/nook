@@ -99,9 +99,27 @@
       stats.streak ? el('button.glance', { onclick: () => openPanel('stats') }, N.icon('flame', 'streak-flame'), el('strong', null, stats.streak), ` day streak`) : null,
       due ? el('button.glance', { onclick: () => openPanel('cards') }, el('strong', null, due), ` card${due > 1 ? 's' : ''} due`) : null,
       next ? el('button.glance', { onclick: () => openPanel('desk') }, el('strong', null, next.days === 0 ? 'Today' : `${next.days}d`), ` to ${next.name}`) : null);
-    mount($('#home-task'), task
+    const planLine = N.Autopilot.homeLine();
+    const nextBlock = N.Autopilot.homeStartsBlock() ? N.Autopilot.nextBlock() : null;
+    mount($('#home-task'), planLine || (task
       ? [el('span.muted', null, 'Up next: '), el('strong', null, task.title)]
-      : el('button.linkish', { onclick: () => openPanel('tasks') }, 'What is the one thing you want done today?'));
+      : el('button.linkish', { onclick: () => openPanel('tasks') }, 'What is the one thing you want done today?')));
+    $('#start-focus').textContent = nextBlock ? `Start: ${(Store.subjectById(nextBlock.subject) || { name: nextBlock.subject }).name}, ${nextBlock.minutes}m` : 'Start focusing';
+  }
+
+  /** Home's big button runs the next planned block when there is one. */
+  function startFromHome() {
+    if (N.Autopilot.homeStartsBlock()) { N.Autopilot.startBlock(N.Autopilot.nextBlock()); return; }
+    setViewMode('focus');
+    Timer.start();
+    N.FocusView.restoreSoundsOnce();
+  }
+
+  /** Re-draw everything that shows the plan (it changes outside the Store when it syncs). */
+  function refresh() {
+    renderHome();
+    N.FocusView.renderContext();
+    refreshPanel();
   }
 
   function applyLook() {
@@ -196,7 +214,7 @@
   function init() {
     buildDock();
     document.querySelectorAll('.view-switch button').forEach((b) => b.addEventListener('click', () => setViewMode(b.dataset.mode)));
-    $('#start-focus').addEventListener('click', () => { setViewMode('focus'); Timer.start(); N.FocusView.restoreSoundsOnce(); });
+    $('#start-focus').addEventListener('click', startFromHome);
     $('#panel-close').addEventListener('click', closePanel);
     $('#fullscreen').append(N.icon('fullscreen'));
     $('#fullscreen').addEventListener('click', toggleFullscreen);
@@ -218,6 +236,8 @@
       document.body.classList.toggle('has-video', N.Media.hasVideoBg());
     });
 
+    N.Cloud.on(refresh);
+
     applyLook();
     applyViewMode();
     renderHome();
@@ -232,6 +252,6 @@
     }
   }
 
-  N.App = { openPanel, closePanel, setViewMode };
+  N.App = { openPanel, closePanel, setViewMode, refresh };
   init();
 })();

@@ -42,6 +42,9 @@
   function chooseSubject(id) {
     const snap = Timer.snapshot();
     const busy = snap.inSession || snap.running;
+    // Picking another subject by hand steps off the planned block (it stays open in the plan).
+    const block = window.Nook.Autopilot && window.Nook.Autopilot.current();
+    if (block && block.subject !== id && !busy) window.Nook.Autopilot.stepOff();
     Store.selectSubject(id, { inSession: busy });
     if (!busy) Timer.refreshDuration();
     const sub = Store.subjectById(id);
@@ -128,6 +131,11 @@
         'aria-label': 'Subject',
         onchange: (e) => chooseSubject(e.target.value),
       }, st.subjects.map((s) => el('option', { value: s.id, selected: s.id === st.activeSubjectId }, s.name))));
+    const planLine = window.Nook.Autopilot ? window.Nook.Autopilot.focusLine() : null;
+    if (planLine) {
+      mount(refs.task, planLine);
+      return;
+    }
     const task = window.Nook.Tasks.active();
     mount(refs.task, task
       ? [el('span.muted', null, 'Now: '), el('strong', null, task.title)]

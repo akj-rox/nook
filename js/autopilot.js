@@ -1,0 +1,289 @@
+/* Nook — Autopilot: runs the day plan Claude writes, block after block.
+   Start a block and its subject, task and timer load together. When the round finishes the
+   block is marked done; when the break ends the next block is already loaded (and can start
+   by itself). Skipped blocks are marked, never quietly reshuffled. */
+(function () {
+  'use strict';
+
+  const { Store, Timer, Cloud, el, mount, toast, fmtMinutes, dayKey, icon } = window.Nook;
+  const CHECKIN_KEY = 'nook.checkin';
+  const CHECKIN_HOURS = [1, 2, 3, 4, 5, 6];
+  const EVENING_HOUR = 18; // after this the check-in asks about tomorrow
+
+  const blocks = () => [...Cloud.todaysBlocks()].sort((a, b) => a.position - b.position);
+  const findBlock = (id) => (id ? blocks().find((b) => b.id === id) || null : null);
+  const isOpen = (b) => b.status === 'planned' || b.status === 'active';
+  const subjectName = (id) => (Store.subjectById(id) || { name: id }).name;
+  const subjectColor = (id) => (Store.subjectById(id) || { color: '#9aa' }).color;
+
+  /** The block the timer is set up for, if it is still open. */
+  function current() {
+    const b = findBlock(Store.get().activeBlockId);
+    return b && isOpen(b) ? b : null;
+  }
+
+  /** What to do next: the loaded block, else a started one, else the first planned one. */
+  function nextBlock() {
+    if (!Cloud.status().signedIn) return null;
+    const open = blocks().filter(isOpen);
+    return current() || open.find((b) => b.status === 'active') || open[0] || null;
+  }
+
+  function progress() {
+    const all = blocks();
+    const core = all.filter((b) => !b.bonus);
+    return {
+      total: all.length,
+      coreTotal: core.length,
+      coreDone: core.filter((b) => b.status === 'done').length,
+      plannedMin: core.reduce((sum, b) => sum + b.minutes, 0),
+      doneMin: all.reduce((sum, b) => sum + (b.actual_min || 0), 0),
+      index: (b) => all.findIndex((x) => x.id === b.id) + 1,
+    };
+  }
+
+  const timerBusy = () => {
+    const snap = Timer.snapshot();
+    return snap.mode === 'focus' && (snap.inSession || snap.running);
+  };
+  /** A break that is running or paused part-way. */
+  const breakUnderway = () => {
+    const snap = Timer.snapshot();
+    return snap.mode !== 'focus' && (snap.running || (snap.elapsedMs > 0 && snap.remainingMs > 0));
+  };
+
+  const TIMER_KEYS = ['timerStyle', 'focusMin', 'shortMin'];
+  const pick = (obj, keys) => Object.fromEntries(keys.map((k) => [k, obj[k]]));
+
+  /** Point the timer at a block: its subject, its minutes, its break. */
+  function loadBlock(block) {
+    if (timerBusy()) {
+      toast('Finish or stop the current round first.');
+      return false;
+    }
+    Store.update((s) => ({
+      ...s,
+      activeBlockId: block.id,
+      activeTaskId: null,
+      activeSubjectId: s.subjects.some((x) => x.id === block.subject) ? block.subject : s.activeSubjectId,
+      // Remember the user's own timer once, so it comes back when the plan is over.
+      timerBeforePlan: s.timerBeforePlan || pick(s.settings, TIMER_KEYS),
+      settings: { ...s.settings, timerStyle: 'pomodoro', focusMin: block.minutes, shortMin: Math.max(1, block.break_min || s.settings.shortMin) },
+    }));
+    Timer.setMode('focus');
+    return true;
+  }
+
+  /** Leave the plan: forget the block and put the user's own timer back. */
+  function stepOff() {
+    const saved = Store.get().timerBeforePlan;
+    Store.update((s) => ({
+      ...s,
+      activeBlockId: null,
+      timerBeforePlan: null,
+      settings: saved ? { ...s.settings, ...saved } : s.settings,
+    }));
+    if (saved && !timerBusy() && !breakUnderway()) Timer.setMode('focus');
+  }
+
+  function startBlock(block) {
+    const resuming = current() && current().id === block.id && Timer.snapshot().inSession;
+    if (!resuming && !loadBlock(block)) return;
+    window.Nook.App.setViewMode('focus');
+    Timer.start();
+    window.Nook.FocusView.restoreSoundsOnce();
+  }
+
+  /** Load whatever is next, or hand the timer back when the plan is finished. */
+  function loadNext(prefix) {
+    const next = nextBlock();
+    if (!next) { stepOff(); return null; }
+    if (!loadBlock(next)) return null;
+    toast(`${prefix}${subjectName(next.subject)} · ${next.title} (${next.minutes}m)`);
+    return next;
+  }
+
+  function skipBlock(block) {
+    const isCurrent = current() && current().id === block.id;
+    // Stop the round first so the minutes already done are added to this block.
+    if (isCurrent && timerBusy()) Timer.skip();
+    Cloud.updateBlock(block.id, { status: 'skipped' });
+    if (!isCurrent) return;
+    Store.update((s) => ({ ...s, activeBlockId: null }));
+    loadNext('Skipped. Up next: ');
+  }
+
+  /* ---------- following the timer ---------- */
+  let markedActive = '';
+  Timer.on('tick', (snap) => {
+    if (!snap.running || snap.mode !== 'focus') return;
+    const b = current();
+    if (b && b.status === 'planned' && markedActive !== b.id) {
+      markedActive = b.id;
+      Cloud.updateBlock(b.id, { status: 'active' });
+    }
+  });
+
+  Timer.on('end', ({ mode, completed, record }) => {
+    if (mode === 'focus') {
+      const block = findBlock(record ? record.blockId : Store.get().activeBlockId);
+      if (!block || block.status === 'skipped' || block.status === 'done') return;
+      // A round spent on another subject doesn't count toward the block.
+      if (record && record.subjectId !== block.subject) return;
+      const actual = (block.actual_min || 0) + (record ? record.minutes : 0);
+      if (completed) {
+        Cloud.updateBlock(block.id, { status: 'done', actual_min: actual });
+        Store.update((s) => ({ ...s, activeBlockId: null }));
+      } else if (record) {
+        Cloud.updateBlock(block.id, { actual_min: actual });
+      }
+      return;
+    }
+    // A break ended (or was skipped): have the next block ready.
+    // Only after a round that belonged to the plan: someone studying on their own is left alone.
+    if (current() || timerBusy() || !Store.get().timerBeforePlan) return;
+    const next = loadNext('Up next: ');
+    if (next && Store.get().settings.autopilotAutoStart) setTimeout(() => Timer.start(), 0);
+  });
+
+  /* A rating given after a round also goes on its block (the latest rated round per block). */
+  Store.subscribe((st) => {
+    const latest = new Map();
+    st.sessions.slice(-10).forEach((s) => { if (s.blockId && s.rating) latest.set(s.blockId, s.rating); });
+    latest.forEach((rating, id) => {
+      const b = findBlock(id);
+      if (b && b.rating !== rating) Cloud.updateBlock(b.id, { rating });
+    });
+  });
+
+  /* ---------- check-in: how much time is there? ---------- */
+  function checkinDay() {
+    const d = new Date();
+    if (d.getHours() >= EVENING_HOUR) d.setDate(d.getDate() + 1);
+    return dayKey(d);
+  }
+
+  function checkinCard() {
+    const day = checkinDay();
+    const isToday = day === dayKey(new Date());
+    const saved = (() => {
+      try { return JSON.parse(localStorage.getItem(CHECKIN_KEY) || 'null'); } catch { return null; }
+    })();
+    const done = saved && saved.day === day;
+    const save = (hours) => {
+      Cloud.saveDayContext(day, hours * 60, null);
+      localStorage.setItem(CHECKIN_KEY, JSON.stringify({ day, hours }));
+      toast(`Saved: about ${hours}h ${isToday ? 'today' : 'tomorrow'}. Ask Claude to plan your day.`);
+      window.Nook.App.refresh();
+    };
+    return el('div.ap-card.ap-checkin', null,
+      el('strong', null, isToday ? 'No plan for today yet' : 'Plan for tomorrow'),
+      el('p.muted', null, done
+        ? `You said about ${saved.hours}h. Message Claude "plan my day" and it shows up here.`
+        : `How much time can you study ${isToday ? 'today' : 'tomorrow'}?`),
+      el('div.row', null, CHECKIN_HOURS.map((h) => el('button.chip', {
+        className: `chip${done && saved.hours === h ? ' on' : ''}`,
+        onclick: () => save(h),
+      }, h === CHECKIN_HOURS[CHECKIN_HOURS.length - 1] ? `${h}h+` : `${h}h`))));
+  }
+
+  /* ---------- the plan, as a list ---------- */
+  function statusMark(b, isCurrent) {
+    if (b.status === 'done') return el('span.ap-mark.done', { title: 'Done' }, icon('check'));
+    if (b.status === 'skipped') return el('span.ap-mark.skipped', { title: 'Skipped' }, '–');
+    return el('span.ap-mark', { className: `ap-mark${isCurrent ? ' now' : ''}` }, String(b.position));
+  }
+
+  function blockRow(b, next) {
+    const isNext = next && next.id === b.id;
+    const isCurrent = current() && current().id === b.id;
+    const running = isCurrent && Timer.snapshot().running;
+    return el('li', {
+      className: `ap-block ${b.status}${isNext ? ' next' : ''}${b.bonus ? ' bonus' : ''}`,
+      style: { '--c': subjectColor(b.subject) },
+    },
+    statusMark(b, isNext),
+    el('div.ap-body', null,
+      el('div.ap-title', null, b.title),
+      el('div.ap-meta', null,
+        `${subjectName(b.subject)} · ${b.minutes}m${b.break_min ? ` + ${b.break_min}m break` : ''}`,
+        b.bonus ? el('span.badge', null, 'bonus') : null,
+        b.status === 'done' && b.actual_min ? el('span.badge', null, `${b.actual_min}m done`) : null),
+      b.reason ? el('div.ap-reason', null, b.reason) : null),
+    isOpen(b) ? el('div.ap-actions', null,
+      running ? el('span.badge.live', null, 'running')
+        : el('button.btn.small', { className: `btn small${isNext ? ' primary' : ''}`, onclick: () => startBlock(b) },
+          isCurrent && Timer.snapshot().inSession ? 'Resume' : 'Start'),
+      el('button.icon-btn.tiny', { title: 'Skip this block', 'aria-label': `Skip ${b.title}`, onclick: () => skipBlock(b) }, icon('skip'))) : null);
+  }
+
+  /** The "Today's plan" section at the top of the Planner panel. */
+  function renderPlan() {
+    const status = Cloud.status();
+    if (!status.available) return null;
+    if (!status.signedIn) {
+      return el('div.ap-card', null,
+        el('strong', null, 'Claude\'s daily plan'),
+        el('p.muted', null, 'Sign in once and the plan Claude writes for your day shows up here, ready to run block by block.'),
+        el('button.btn.small', { onclick: () => window.Nook.App.openPanel('settings') }, 'Sign in in Settings'));
+    }
+    const all = blocks();
+    const p = progress();
+    const next = nextBlock();
+    const head = el('div.ap-head', null,
+      el('h4', null, 'Today\'s plan'),
+      all.length ? el('span.muted', null, `${p.coreDone}/${p.coreTotal} done · ${fmtMinutes(p.doneMin)} of ${fmtMinutes(p.plannedMin)}`) : null,
+      el('button.icon-btn.tiny', { title: 'Check for a new plan', 'aria-label': 'Refresh plan', onclick: () => Cloud.refreshPlan() }, icon('reset')));
+    const allDone = all.length && !all.some((b) => isOpen(b) && !b.bonus);
+    return el('section.ap', null,
+      head,
+      all.length ? el('ol.ap-list', null, all.map((b) => blockRow(b, next))) : null,
+      allDone ? el('p.ap-done', null, all.some(isOpen) ? 'Core plan done. Anything left is bonus.' : 'Today\'s plan is done.') : null,
+      !all.length || allDone || new Date().getHours() >= EVENING_HOUR ? checkinCard() : null,
+      status.error ? el('p.muted.small', null, `Sync: ${status.error}`) : null);
+  }
+
+  /** One line for the Home screen: what's next, or null when there's no plan. */
+  function homeLine() {
+    const status = Cloud.status();
+    if (!status.signedIn) return null;
+    const all = blocks();
+    if (!all.length) {
+      return el('button.linkish', { onclick: () => window.Nook.App.openPanel('planner') }, 'No plan yet for today. Set your time.');
+    }
+    const next = nextBlock();
+    if (!next) return el('span.muted', null, 'Today\'s plan is done.');
+    const p = progress();
+    return [
+      el('span.muted', null, next.bonus ? 'Bonus: ' : `Block ${p.index(next)} of ${p.total}: `),
+      el('strong', null, next.title),
+      el('span.muted', null, ` · ${subjectName(next.subject)} · ${next.minutes}m`),
+    ];
+  }
+
+  /** The line above the timer on the Focus screen. */
+  function focusLine() {
+    const b = current();
+    if (b) {
+      const p = progress();
+      return [
+        el('span.muted', null, b.bonus ? 'Bonus: ' : `Block ${p.index(b)} of ${p.total}: `),
+        el('strong', null, b.title),
+        el('button.linkish.small', { onclick: () => skipBlock(b), title: 'Skip this block' }, ' skip'),
+      ];
+    }
+    const next = Cloud.status().signedIn ? nextBlock() : null;
+    if (!next) return null;
+    return [
+      el('span.muted', null, 'Next: '),
+      el('strong', null, `${subjectName(next.subject)} · ${next.title}`),
+      el('button.linkish.small', { onclick: () => startBlock(next) }, ' start it'),
+    ];
+  }
+
+  /** Whether Home's Start button should run the plan (not resume a break or a round of your own). */
+  const homeStartsBlock = () => Boolean(nextBlock()) && !breakUnderway()
+    && !(timerBusy() && !current());
+
+  window.Nook.Autopilot = { current, nextBlock, startBlock, skipBlock, stepOff, homeStartsBlock, renderPlan, homeLine, focusLine };
+})();

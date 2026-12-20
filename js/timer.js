@@ -125,6 +125,7 @@
       minutes: Math.round(elapsed / 60000),
       subjectId: st.activeSubjectId,
       taskId: st.activeTaskId,
+      blockId: st.activeBlockId || null, // a block from today's plan, if one is running
       style: st.settings.timerStyle,
       completed,
       slips: t.session.slips,

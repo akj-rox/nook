@@ -118,6 +118,33 @@
     ];
   }
 
+  /** Sign in so Claude's day plan comes down and your sessions go up. */
+  function syncSection() {
+    const Cloud = window.Nook.Cloud;
+    const st = Cloud.status();
+    if (!st.available) return [el('p.muted', null, 'Sync could not load in this browser. Everything still works offline.')];
+    if (!st.signedIn) {
+      const email = el('input', { type: 'email', placeholder: 'your email', autocomplete: 'email', maxLength: 120 });
+      const send = async () => {
+        const { error } = await Cloud.signIn(email.value);
+        toast(error ? `Could not send the link: ${error}` : 'Check your email and open the sign-in link in this browser.');
+      };
+      email.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
+      return [
+        el('p.muted', null, 'Sign in once and Claude\'s plan for your day appears in the Planner, ready to run block by block. Your sessions sync up so the plans learn from what you actually did.'),
+        el('div.row', null, email, el('button.btn.primary', { onclick: send }, 'Email me a sign-in link')),
+      ];
+    }
+    return [
+      el('p.muted', null, `Signed in as ${st.email}. ${st.pending ? `${st.pending} change${st.pending > 1 ? 's' : ''} waiting to sync.` : 'Everything is synced.'}`),
+      st.error ? el('p.muted.small', null, `Last sync problem: ${st.error}`) : null,
+      toggleField('Start the next planned block by itself when a break ends', 'autopilotAutoStart'),
+      el('div.row', null,
+        el('button.btn', { onclick: () => { Cloud.refreshPlan(); Cloud.flush(); toast('Syncing…'); } }, 'Sync now'),
+        el('button.btn', { onclick: () => Cloud.signOut() }, 'Sign out')),
+    ];
+  }
+
   function dataSection() {
     const exportData = () => {
       const blob = new Blob([JSON.stringify(Store.get(), null, 2)], { type: 'application/json' });
@@ -139,7 +166,7 @@
       }
     } });
     return [
-      el('p.muted', null, 'Everything is stored in this browser on this computer. Back it up now and then.'),
+      el('p.muted', null, 'Everything is stored in this browser on this computer (and synced when you are signed in). Back it up now and then.'),
       el('div.row', null,
         el('button.btn', { onclick: exportData }, 'Download backup'),
         el('button.btn', { onclick: () => importInput.click() }, 'Restore backup'), importInput,
@@ -153,6 +180,8 @@
     if (!container) return;
     const s = Store.get().settings;
     mount(container,
+      el('h4.first', null, 'Sync & Claude\'s plan'), syncSection(),
+      el('h4', null, 'You'),
       el('label.setting', null, el('span', null, 'Your name'),
         el('input', { value: s.name, maxLength: 40, placeholder: 'for the greeting', onchange: (e) => Store.setSetting('name', e.target.value.trim()) })),
       numberField('Daily focus goal (min)', 'dailyGoalMin', 10, 900),
