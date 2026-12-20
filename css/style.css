@@ -427,8 +427,19 @@ body.clearing[data-view='focus'].awake :is(.top, .dock, .subject-pick, .now-task
 /* ---------- focus extras ---------- */
 .presets { display: flex; gap: 6px; min-height: 30px; margin-bottom: 4px; }
 .chip.on { background: var(--ink); color: #1a1625; border-color: transparent; }
-.focus-tools { display: flex; gap: 8px; margin-top: 16px; opacity: 0.8; }
+/* Float / Tasks / Clear live in the bottom-right corner, level with the dock, so they never sit under it */
+.focus-tools {
+  position: fixed; right: 24px; bottom: 26px; z-index: 12;
+  display: flex; gap: 6px; padding: 5px; border-radius: 999px;
+  background: var(--glass); border: 1px solid var(--line); backdrop-filter: blur(18px) saturate(1.3);
+  opacity: 0.85; transition: opacity var(--fast);
+}
 .focus-tools:hover { opacity: 1; }
+.focus-tools .chip { border-color: transparent; background: transparent; padding: 6px 11px; }
+.focus-tools .chip:hover { background: rgba(255, 255, 255, 0.12); }
+@media (max-width: 1100px) {
+  .focus-tools { position: static; margin-top: 16px; }
+}
 .laps { list-style: none; margin: 10px 0 0; padding: 0; color: var(--ink-soft); font-size: 0.85rem; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; max-width: 28rem; }
 .small-seg button { padding: 5px 12px; font-size: 0.84rem; }
 .stat-strip { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
