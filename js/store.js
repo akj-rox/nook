@@ -11,11 +11,27 @@
     { id: 'cs', name: 'Computer Science HL', color: '#64b5f6', focusMin: 50, breakMin: 10 },
     { id: 'phys', name: 'Physics', color: '#9fa8ff', focusMin: 45, breakMin: 10 },
     { id: 'fr', name: 'French ab initio', color: '#f48fb1', focusMin: 25, breakMin: 5 },
+    { id: 'econ', name: 'Economics SL', color: '#aed581', focusMin: 40, breakMin: 10 },
+    { id: 'eng', name: 'English SL', color: '#e57373', focusMin: 45, breakMin: 10 },
     { id: 'tok', name: 'TOK', color: '#b39ddb', focusMin: 30, breakMin: 5 },
     { id: 'ee', name: 'Extended Essay', color: '#80cbc4', focusMin: 60, breakMin: 10 },
     { id: 'sat', name: 'SAT', color: '#ffd166', focusMin: 35, breakMin: 5 },
     { id: 'olymp', name: 'AMC / IOQM', color: '#ef8354', focusMin: 90, breakMin: 20 },
   ];
+
+  /** Built-in subjects added after release, keyed by the subjectsVersion that introduced them.
+      Added once to saved lists that predate them, so a later removal by the user sticks. */
+  const SUBJECTS_VERSION = 2;
+  const ADDED_IN = { 2: ['econ', 'eng'] };
+
+  function upgradeSubjects(saved, fromVersion) {
+    const added = Object.entries(ADDED_IN)
+      .filter(([v]) => Number(v) > fromVersion)
+      .flatMap(([, ids]) => ids)
+      .filter((id) => !saved.some((s) => s.id === id))
+      .map((id) => DEFAULT_SUBJECTS.find((d) => d.id === id));
+    return [...saved, ...added];
+  }
 
   /** Older saved subjects get the default lengths for their id (or 25/5 for ones you added). */
   const withTimer = (sub) => {
@@ -59,6 +75,7 @@
     cards: [],
     notes: '',
     subjects: DEFAULT_SUBJECTS,
+    subjectsVersion: SUBJECTS_VERSION,
     activeSubjectId: 'math',
     activeTaskId: null,
     tasks: [],
@@ -87,7 +104,10 @@
       ...DEFAULT_STATE,
       ...safe,
       settings: { ...DEFAULT_STATE.settings, ...(safe.settings || {}) },
-      subjects: (Array.isArray(safe.subjects) && safe.subjects.length ? safe.subjects : DEFAULT_SUBJECTS).map(withTimer),
+      subjects: (Array.isArray(safe.subjects) && safe.subjects.length
+        ? upgradeSubjects(safe.subjects, Number(safe.subjectsVersion) || 1)
+        : DEFAULT_SUBJECTS).map(withTimer),
+      subjectsVersion: SUBJECTS_VERSION,
       tasks: Array.isArray(safe.tasks) ? safe.tasks : [],
       sessions: Array.isArray(safe.sessions) ? safe.sessions : [],
       countdowns: Array.isArray(safe.countdowns) ? safe.countdowns : [],
