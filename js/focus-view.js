@@ -1,0 +1,222 @@
+/* Nook — the Focus screen: subject + now task, the timer ring with a growing plant, controls,
+   and the quick "how was that round?" check-in afterwards. */
+(function () {
+  'use strict';
+
+  const { Store, Timer, Sounds, el, svg, mount, fmtClock, toast } = window.Nook;
+  const RING_R = 118;
+  const RING_C = 2 * Math.PI * RING_R;
+
+  const MODE_LABEL = {
+    pomodoro: { focus: 'Focus', short: 'Short break', long: 'Long break' },
+    animedoro: { focus: 'Focus', short: 'Episode break', long: 'Episode break' },
+    countdown: { focus: 'Countdown', short: 'Break', long: 'Break' },
+    stopwatch: { focus: 'Stopwatch', short: 'Break', long: 'Break' },
+  };
+
+  /** A little plant that grows with the round. It droops if the round wilts. */
+  function plant(progress, wilted, running) {
+    const p = Math.max(0.04, Math.min(1, progress));
+    const stemTop = 150 - 95 * p;
+    const leaf = (y, side, show, size) => (show
+      ? svg('path', {
+        d: `M100 ${y} q ${side * 26 * size} ${-14 * size} ${side * 42 * size} ${-2 * size} q ${side * -16 * size} ${14 * size} ${side * -42 * size} ${2 * size}`,
+        class: 'leaf',
+      })
+      : null);
+    return svg('svg', { viewBox: '0 0 200 170', class: `plant-svg${wilted ? ' wilted' : ''}${running ? ' sway' : ''}` },
+      svg('ellipse', { cx: 100, cy: 156, rx: 44, ry: 8, class: 'soil' }),
+      svg('path', { d: `M100 152 C 98 ${(152 + stemTop) / 2} 102 ${(152 + stemTop) / 2} 100 ${stemTop}`, class: 'stem' }),
+      leaf(130, -1, p > 0.15, 0.7),
+      leaf(115, 1, p > 0.3, 0.8),
+      leaf(98, -1, p > 0.5, 0.9),
+      leaf(80, 1, p > 0.7, 1),
+      p >= 0.98 ? svg('circle', { cx: 100, cy: stemTop - 6, r: 9, class: 'bloom' }) : null);
+  }
+
+  const PRESETS = [[25, 5, 'Classic'], [50, 10, 'Deep work'], [90, 20, 'Long haul']];
+  let refs = null;
+  let laps = [];
+
+  /** Pick a subject: its own focus/break lengths load into the timer (not mid-round). */
+  function chooseSubject(id) {
+    const snap = Timer.snapshot();
+    const busy = snap.inSession || snap.running;
+    Store.selectSubject(id, { inSession: busy });
+    if (!busy) Timer.refreshDuration();
+    const sub = Store.subjectById(id);
+    if (sub && sub.focusMin) {
+      toast(busy
+        ? `${sub.name} timer (${sub.focusMin}/${sub.breakMin}) loads after this round.`
+        : `${sub.name}: ${sub.focusMin} min focus, ${sub.breakMin} min break.`);
+    }
+  }
+
+  /** A preset tapped while a subject is picked becomes that subject's timer from now on. */
+  function applyPreset(focus, brk) {
+    Store.update((s) => ({ ...s, settings: { ...s.settings, timerStyle: 'pomodoro', focusMin: focus, shortMin: brk } }));
+    const st = Store.get();
+    Store.setSubjectTimer(st.activeSubjectId, focus, brk);
+    Timer.refreshDuration();
+    const sub = Store.subjectById(st.activeSubjectId);
+    if (sub) toast(`${sub.name} will use ${focus}/${brk} from now on.`);
+  }
+
+  function presetRow(snap) {
+    if (snap.inSession || snap.running) return null;
+    const st = Store.get();
+    const s = st.settings;
+    const sub = Store.subjectById(st.activeSubjectId);
+    const options = sub && sub.focusMin && !PRESETS.some(([f, b]) => f === sub.focusMin && b === sub.breakMin)
+      ? [[sub.focusMin, sub.breakMin, sub.name], ...PRESETS]
+      : PRESETS;
+    return options.map(([f, b, name]) => el('button.chip', {
+      className: `chip${s.timerStyle === 'pomodoro' && s.focusMin === f && s.shortMin === b ? ' on' : ''}`,
+      title: `${name}: ${f} min focus, ${b} min break${sub ? ` (remembered for ${sub.name})` : ''}`,
+      onclick: () => applyPreset(f, b),
+    }, `${f}/${b}`));
+  }
+
+  function build(container) {
+    const ringFill = svg('circle', { cx: 130, cy: 130, r: RING_R, class: 'tring-fill', transform: 'rotate(-90 130 130)', 'stroke-dasharray': `0 ${RING_C}` });
+    refs = {
+      modeTabs: el('div.segmented.mode-tabs'),
+      subject: el('div.subject-pick'),
+      task: el('div.now-task'),
+      plantBox: el('div.plant-box'),
+      time: el('div.time', { role: 'timer', 'aria-live': 'off' }),
+      label: el('div.time-label'),
+      ringFill,
+      toggle: el('button.btn.primary.big', { onclick: () => { Timer.toggle(); restoreSoundsOnce(); } }, 'Start'),
+      skip: el('button.icon-btn', { title: 'Skip / stop (S)', onclick: () => Timer.skip() }, '⏭'),
+      reset: el('button.icon-btn', { title: 'Reset (R)', onclick: () => Timer.reset() }, '↺'),
+      dots: el('div.round-dots'),
+      slips: el('div.slips'),
+      presets: el('div.presets'),
+      lap: el('button.icon-btn', { title: 'Lap', hidden: true, onclick: () => { laps = [...laps, Timer.snapshot().elapsedMs]; renderTick(Timer.snapshot()); } }, '⚑'),
+      laps: el('ol.laps'),
+    };
+    const tools = el('div.focus-tools', null,
+      el('button.chip', { title: 'Floating timer that stays on top of other windows (P)', onclick: () => window.Nook.Pip.open() }, '⧉ Float'),
+      el('button.chip', { title: 'Pin today\'s tasks to the screen', onclick: () => Store.setSetting('pinTasks', !Store.get().settings.pinTasks) }, '📌 Tasks'),
+      el('button.chip', { title: 'Clear mode: hide everything but the timer while it runs (C)', onclick: () => Store.setSetting('clearMode', !Store.get().settings.clearMode) }, '◌ Clear'));
+    mount(container,
+      refs.subject,
+      refs.task,
+      refs.modeTabs,
+      refs.presets,
+      el('div.timer-ring', null,
+        svg('svg', { viewBox: '0 0 260 260', class: 'tring' }, svg('circle', { cx: 130, cy: 130, r: RING_R, class: 'tring-track' }), ringFill),
+        refs.plantBox,
+        el('div.time-wrap', null, refs.time, refs.label)),
+      el('div.controls', null, refs.reset, refs.toggle, refs.skip, refs.lap),
+      refs.dots,
+      refs.laps,
+      refs.slips,
+      tools);
+    renderContext();
+    renderTick(Timer.snapshot());
+  }
+
+  function renderContext() {
+    if (!refs) return;
+    const st = Store.get();
+    const subj = Store.subjectById(st.activeSubjectId);
+    mount(refs.subject,
+      el('span.dot', { style: { background: subj ? subj.color : '#999' } }),
+      el('select', {
+        'aria-label': 'Subject',
+        onchange: (e) => chooseSubject(e.target.value),
+      }, st.subjects.map((s) => el('option', { value: s.id, selected: s.id === st.activeSubjectId }, s.name))));
+    const task = window.Nook.Tasks.active();
+    mount(refs.task, task
+      ? [el('span.muted', null, 'Now: '), el('strong', null, task.title)]
+      : el('button.linkish', { onclick: () => window.Nook.App.openPanel('tasks') }, '+ pick what you are working on'));
+  }
+
+  /** Rebuild a part only when its content changes, so buttons stay put between ticks (clicks don't get lost). */
+  const lastKeys = new WeakMap();
+  function mountIf(node, key, build) {
+    if (lastKeys.get(node) === key) return;
+    lastKeys.set(node, key);
+    mount(node, build());
+  }
+
+  function renderTick(snap) {
+    if (!refs) return;
+    const s = Store.get().settings;
+    const labels = MODE_LABEL[snap.style] || MODE_LABEL.pomodoro;
+    const loops = snap.style === 'pomodoro' || snap.style === 'animedoro';
+    mountIf(refs.modeTabs, `${snap.style}|${snap.mode}`, () => (loops
+      ? (snap.style === 'pomodoro' ? ['focus', 'short', 'long'] : ['focus', 'short']).map((m) =>
+        el('button', { className: snap.mode === m ? 'on' : '', onclick: () => Timer.setMode(m) }, labels[m]))
+      : el('span.mode-name', null, labels[snap.mode])));
+    refs.time.textContent = snap.stopwatch ? fmtClock(snap.elapsedMs + 999) : fmtClock(snap.remainingMs);
+    refs.label.textContent = snap.mode === 'focus' ? (snap.running ? 'focusing' : snap.inSession ? 'paused' : 'ready') : labels[snap.mode].toLowerCase();
+    refs.toggle.textContent = snap.running ? 'Pause' : snap.inSession || snap.progress > 0 ? 'Resume' : 'Start';
+    refs.skip.title = snap.stopwatch ? 'Stop and log (S)' : 'Skip (S)';
+    refs.ringFill.setAttribute('stroke-dasharray', `${RING_C * Math.min(1, snap.progress)} ${RING_C}`);
+    document.body.dataset.timerMode = snap.mode;
+    mountIf(refs.plantBox, snap.mode === 'focus' ? `p|${Math.round(snap.progress * 100)}|${snap.wilted}|${snap.running}` : `b|${snap.style}`,
+      () => (snap.mode === 'focus'
+        ? plant(snap.progress, snap.wilted, snap.running)
+        : el('div.break-icon', null, snap.style === 'animedoro' ? '📺' : '☕')));
+    const cycle = s.cyclesBeforeLong;
+    mountIf(refs.dots, `${snap.style}|${cycle}|${snap.focusDone}`, () => (snap.style === 'pomodoro'
+      ? Array.from({ length: cycle }, (_, i) => el('span', { className: i < snap.focusDone % cycle ? 'on' : '' }))
+      : null));
+    if (!snap.inSession && laps.length) laps = [];
+    refs.lap.hidden = !(snap.stopwatch && snap.running);
+    mountIf(refs.laps, laps.join(','), () => laps.map((ms, i) => el('li', null, `Lap ${i + 1} · ${fmtClock(ms - (laps[i - 1] || 0) + 999)}`)));
+    mountIf(refs.presets, `${snap.inSession || snap.running}|${Store.get().activeSubjectId}|${s.timerStyle}|${s.focusMin}|${s.shortMin}`, () => presetRow(snap));
+    document.body.classList.toggle('clearing', Boolean(s.clearMode && snap.running && snap.mode === 'focus'));
+    refs.slips.textContent = snap.slips ? `${snap.slips} slip${snap.slips > 1 ? 's' : ''} this round${snap.wilted ? ' · plant wilted' : ''}` : '';
+    document.title = snap.running || snap.inSession
+      ? `${refs.time.textContent} · ${labels[snap.mode]} — Nook`
+      : 'Nook';
+  }
+
+  /* ---------- after a round ---------- */
+  function notify(title, body) {
+    try {
+      if ('Notification' in window && Notification.permission === 'granted' && document.hidden) new Notification(title, { body, silent: true });
+    } catch (err) {
+      console.warn('Nook: notification failed', err);
+    }
+  }
+
+  function askRating(record) {
+    const rate = (rating) => Store.update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === record.id ? { ...x, rating } : x)) }));
+    toast(`${record.minutes} min logged${record.slips ? ` · ${record.slips} slip${record.slips > 1 ? 's' : ''}` : ''}. How was that round?`, [
+      { label: '🔥 Locked in', run: () => rate(3) },
+      { label: '🙂 Okay', run: () => rate(2) },
+      { label: '🌀 Scattered', run: () => rate(1) },
+    ]);
+  }
+
+  Timer.on('tick', renderTick);
+  Timer.on('end', ({ mode, completed, record, next }) => {
+    if (record) Store.update((s) => ({ ...s, sessions: [...s.sessions, record] }));
+    if (completed) {
+      Sounds.chime(Store.get().settings.chimeVolume);
+      notify(mode === 'focus' ? 'Round done 🌿' : 'Break over', mode === 'focus' ? `Time for a ${next === 'long' ? 'long ' : ''}break.` : 'Back to it.');
+    }
+    if (record) askRating(record);
+  });
+  Timer.on('wilt', ({ awaySec }) => toast(`You were away ${awaySec}s — this round's plant wilted. Keep going; the time still counts.`));
+
+  let soundsRestored = false;
+  function restoreSoundsOnce() {
+    if (soundsRestored || Sounds.isPlaying()) return;
+    soundsRestored = true;
+    Object.entries(Store.get().soundMix).forEach(([k, v]) => Sounds.setVolume(k, v));
+  }
+
+  window.Nook.FocusView = { build, renderContext, restoreSoundsOnce, chooseSubject };
+})();
+
+/* Making a task your "now" task also switches to its subject (and that subject's timer). */
+window.Nook.pickTask = (task) => {
+  window.Nook.Store.update((s) => ({ ...s, activeTaskId: task.id }));
+  if (task.subjectId && task.subjectId !== window.Nook.Store.get().activeSubjectId) window.Nook.FocusView.chooseSubject(task.subjectId);
+};

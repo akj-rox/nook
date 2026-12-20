@@ -1,0 +1,73 @@
+/* Nook — small DOM helpers shared by every panel. User text always goes in via textContent. */
+(function () {
+  'use strict';
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+
+  /**
+   * el('button.btn.primary', { onclick, title }, 'Start') -> HTMLElement
+   * Children may be strings, nodes, arrays or null.
+   */
+  function el(spec, attrs, ...children) {
+    const [tag, ...classes] = spec.split('.');
+    const node = document.createElement(tag || 'div');
+    if (classes.length) node.className = classes.join(' ');
+    applyAttrs(node, attrs);
+    appendAll(node, children);
+    return node;
+  }
+
+  function svg(tag, attrs, ...children) {
+    const node = document.createElementNS(SVG_NS, tag);
+    Object.entries(attrs || {}).forEach(([k, v]) => node.setAttribute(k, v));
+    appendAll(node, children);
+    return node;
+  }
+
+  function applyAttrs(node, attrs) {
+    Object.entries(attrs || {}).forEach(([k, v]) => {
+      if (v === undefined || v === null || v === false) return;
+      if (k.startsWith('on') && typeof v === 'function') node.addEventListener(k.slice(2), v);
+      else if (k === 'style' && typeof v === 'object') Object.assign(node.style, v);
+      else if (k === 'dataset' && typeof v === 'object') Object.assign(node.dataset, v);
+      else if (k in node && k !== 'list') node[k] = v;
+      else node.setAttribute(k, v === true ? '' : v);
+    });
+  }
+
+  function appendAll(node, children) {
+    children.flat(Infinity).forEach((c) => {
+      if (c === null || c === undefined || c === false) return;
+      node.appendChild(typeof c === 'string' || typeof c === 'number' ? document.createTextNode(String(c)) : c);
+    });
+  }
+
+  function mount(container, ...children) {
+    container.replaceChildren();
+    appendAll(container, children);
+  }
+
+  let toastTimer = 0;
+  function toast(message, actions) {
+    const box = document.getElementById('toast');
+    mount(box, el('span', null, message), (actions || []).map((a) =>
+      el('button.chip', { onclick: () => { box.classList.remove('show'); a.run(); } }, a.label)));
+    box.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => box.classList.remove('show'), actions && actions.length ? 12000 : 4000);
+  }
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const fmtClock = (ms) => {
+    const total = Math.ceil(ms / 1000);
+    return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+  };
+  const fmtMinutes = (min) => (min >= 60 ? `${Math.floor(min / 60)}h ${pad(min % 60)}m` : `${min}m`);
+  const dayKey = (d) => {
+    const date = d instanceof Date ? d : new Date(d);
+    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  };
+
+  window.Nook = window.Nook || {};
+  Object.assign(window.Nook, { el, svg, mount, toast, fmtClock, fmtMinutes, dayKey, pad });
+})();

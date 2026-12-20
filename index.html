@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Nook</title>
+  <meta name="description" content="Your own study space: timer, tasks, sounds, scenes, flashcards and stats.">
+  <meta name="theme-color" content="#141a2e">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,500&family=Outfit:wght@300;400;500;600&display=swap">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body data-view="home">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <video id="scene-video" muted loop playsinline preload="auto" aria-hidden="true" hidden></video>
+  <div id="video-bg" hidden></div>
+  <div class="veil" aria-hidden="true"></div>
+
+  <header class="top">
+    <div class="brand"><span class="brand-mark" aria-hidden="true">◐</span> nook</div>
+    <nav class="view-switch segmented" aria-label="Mode">
+      <button data-mode="home" title="Home (1)">Home</button>
+      <button data-mode="focus" title="Focus (2)">Focus</button>
+      <button data-mode="ambient" title="Ambient (3)">Ambient</button>
+    </nav>
+    <button id="fullscreen" class="icon-btn" title="Fullscreen (F)" aria-label="Fullscreen">⛶</button>
+  </header>
+
+  <main class="stage">
+    <section id="home-view" class="view" aria-label="Home">
+      <div class="clock">--:--</div>
+      <h1 id="greeting" class="greeting"></h1>
+      <p id="quote" class="quote"></p>
+      <div id="home-glance" class="glance-row"></div>
+      <p id="home-task" class="home-task"></p>
+      <button id="start-focus" class="btn primary big">Start focusing</button>
+    </section>
+
+    <section id="focus-view" class="view" aria-label="Focus timer"></section>
+
+    <section id="ambient-view" class="view" aria-label="Ambient">
+      <div class="clock">--:--</div>
+    </section>
+  </main>
+
+  <nav id="dock" class="dock" aria-label="Tools"></nav>
+
+  <aside id="panel" class="panel" aria-hidden="true" aria-labelledby="panel-title">
+    <div class="panel-head">
+      <h2 id="panel-title"></h2>
+      <button id="panel-close" class="icon-btn" aria-label="Close panel" title="Close (Esc)">×</button>
+    </div>
+    <div id="panel-body" class="panel-body"></div>
+  </aside>
+
+  <aside id="pinned" class="pinned" hidden aria-label="Today's tasks"></aside>
+  <div id="music-player" class="music-player" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/ui.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/scenes.js"></script>
+  <script src="js/sound-catalog.js"></script>
+  <script src="js/sounds.js"></script>
+  <script src="js/timer.js"></script>
+  <script src="js/stats.js"></script>
+  <script src="js/tasks.js"></script>
+  <script src="js/planner.js"></script>
+  <script src="js/pip.js"></script>
+  <script src="js/cards.js"></script>
+  <script src="js/desk.js"></script>
+  <script src="js/media.js"></script>
+  <script src="js/settings.js"></script>
+  <script src="js/focus-view.js"></script>
+  <script src="js/panels.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
