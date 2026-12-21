@@ -163,7 +163,8 @@
       doneCount ? el('button.btn.ghost', { onclick: () => setTasks((ts) => ts.filter((t) => !t.done)) }, `Clear ${doneCount} finished`) : null);
   }
 
-  /** Small pinned widget: today's open tasks, tick to finish, click to make it the "now" task. */
+  /** Small pinned widget: today's open tasks, tick to finish, click to make it the "now" task.
+      Returns how many are open. */
   function renderMini(target) {
     const st = Store.get();
     const open = sorted(st.tasks.filter((t) => !t.done && inList(t, 'today')));
@@ -174,6 +175,7 @@
           el('input', { type: 'checkbox', title: 'Done', onchange: () => toggleDone(t) }),
           el('button.linkish', { onclick: () => window.Nook.pickTask(t) }, t.title))))
         : el('p.muted', null, 'All clear for today.'));
+    return open.length;
   }
 
   window.Nook.Tasks = {

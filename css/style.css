@@ -462,6 +462,22 @@ body.clearing[data-view='focus'].awake :is(.top, .dock, .subject-pick, .now-task
 .mini-tasks li.is-active .linkish { color: var(--accent); }
 .mini-tasks .linkish { text-decoration: none; text-align: left; color: var(--ink); }
 .mini-tasks input { accent-color: var(--accent); }
+.pin-own { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+.ap-mini-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ap-mini-item { display: grid; grid-template-columns: 20px 1fr auto; gap: 8px; align-items: center; padding: 4px 6px; margin: 0 -6px; border-radius: var(--r-sm, 8px); font-size: 0.86rem; }
+.ap-mini-mark { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--c); font-size: 0.66rem; color: var(--ink-soft); }
+.ap-mini-mark svg { width: 11px; height: 11px; }
+.ap-mini-title { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; line-height: 1.3; text-align: left; color: var(--ink); text-decoration: none; }
+.ap-mini-item { align-items: start; }
+.ap-mini-mark, .ap-mini-min { margin-top: 1px; }
+.ap-mini-min { font-size: 0.72rem; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+.ap-mini-item.now { background: rgba(255, 255, 255, 0.08); box-shadow: inset 2px 0 0 var(--c); }
+.ap-mini-item.now .ap-mini-mark { background: var(--c); color: #1a1a22; font-weight: 600; }
+.ap-mini-item.done .ap-mini-mark { background: var(--c); color: #1a1a22; }
+.ap-mini-item:is(.done, .skipped) .ap-mini-title { color: var(--ink-faint); text-decoration: line-through; }
+.ap-mini-item.skipped .ap-mini-mark { border-style: dashed; }
+.ap-mini-item.bonus:not(.now) { opacity: 0.7; }
+button.ap-mini-title:hover { color: var(--accent); }
 
 /* ---------- planner ---------- */
 .pl-summary { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }

@@ -244,6 +244,32 @@
       status.error ? el('p.muted.small', null, `Sync: ${status.error}`) : null);
   }
 
+  /** The pinned card's version of the plan: compact, one line per block. Null when there's no plan. */
+  function miniPlan() {
+    if (!Cloud.status().signedIn) return null;
+    const all = blocks();
+    if (!all.length) return null;
+    const p = progress();
+    const next = nextBlock();
+    const now = current();
+    return el('div.ap-mini', null,
+      el('div.mini-head', null, el('strong', null, 'Today\'s plan'), el('span.muted', null, `${p.coreDone}/${p.coreTotal} done`)),
+      el('ol.ap-mini-list', null, all.map((b) => {
+        const isNow = (now && now.id === b.id) || (!now && next && next.id === b.id);
+        const mark = b.status === 'done' ? icon('check') : b.status === 'skipped' ? '–' : String(b.position);
+        return el('li', {
+          className: `ap-mini-item ${b.status}${isNow ? ' now' : ''}${b.bonus ? ' bonus' : ''}`,
+          style: { '--c': subjectColor(b.subject) },
+          title: `${subjectName(b.subject)} · ${b.title}${b.reason ? `\n${b.reason}` : ''}`,
+        },
+        el('span.ap-mini-mark', null, mark),
+        isOpen(b) && !isNow
+          ? el('button.linkish.ap-mini-title', { onclick: () => startBlock(b), title: `Start: ${b.title}` }, b.title)
+          : el('span.ap-mini-title', null, b.title),
+        el('span.ap-mini-min', null, b.bonus ? `+${b.minutes}m` : `${b.minutes}m`));
+      })));
+  }
+
   /** One line for the Home screen: what's next, or null when there's no plan. */
   function homeLine() {
     const status = Cloud.status();
@@ -287,5 +313,5 @@
   const homeStartsBlock = () => Boolean(nextBlock()) && !breakUnderway()
     && !(timerBusy() && !current());
 
-  window.Nook.Autopilot = { current, nextBlock, startBlock, skipBlock, stepOff, homeStartsBlock, renderPlan, homeLine, focusLine };
+  window.Nook.Autopilot = { current, nextBlock, startBlock, skipBlock, stepOff, homeStartsBlock, renderPlan, miniPlan, homeLine, focusLine };
 })();

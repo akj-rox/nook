@@ -42,7 +42,12 @@
     const box = $('#pinned');
     const show = Store.get().settings.pinTasks && Store.get().viewMode !== 'ambient';
     box.hidden = !show;
-    if (show) N.Tasks.renderMini(box);
+    if (!show) return;
+    // With a plan from Claude, the plan comes first; your own tasks follow only if there are any.
+    const plan = N.Autopilot.miniPlan();
+    if (!plan) { N.Tasks.renderMini(box); return; }
+    const own = el('div.pin-own');
+    mount(box, plan, N.Tasks.renderMini(own) ? own : null);
   }
 
   /* First visit: ask for a name so the greeting is yours. */
@@ -118,6 +123,7 @@
   /** Re-draw everything that shows the plan (it changes outside the Store when it syncs). */
   function refresh() {
     renderHome();
+    renderPinned();
     N.FocusView.renderContext();
     refreshPanel();
   }
