@@ -227,7 +227,12 @@
       email: clean,
       options: { shouldCreateUser: false, emailRedirectTo: `${location.origin}${location.pathname}` },
     });
-    return { error: error ? error.message : null };
+    if (!error) return { error: null };
+    // Supabase says this both for unknown emails and for an invite that was never accepted.
+    if (/signups? not allowed/i.test(error.message || '')) {
+      return { error: 'This email can\'t sign in yet. If you were invited, click the link in the invite email first; otherwise check the address.' };
+    }
+    return { error: error.message };
   }
 
   async function signOut() {
