@@ -1,0 +1,131 @@
+/* Nook — the bridge from a planned block to the subject's Claude Project.
+   "Copy for Claude" puts a ready message for the block on the clipboard; "Open Project" copies it
+   too and opens that subject's Project. Project links are pasted once per subject and kept here. */
+(function () {
+  'use strict';
+
+  const { Store, el, toast } = window.Nook;
+  const PROJECTS_HOME = 'https://claude.ai/projects';
+  const PROJECT_RE = /^https:\/\/claude\.ai\/project\/[A-Za-z0-9-]+/;
+
+  let askingFor = ''; // subject id whose Project link is being asked for
+  let draft = '';
+
+  const links = () => Store.get().projectLinks || {};
+  const subjectName = (id) => (Store.subjectById(id) || { name: id }).name;
+
+  /** The message pasted into the Project at the start of a block. */
+  function promptFor(block) {
+    return [
+      `Nook block · ${block.minutes} min · ${subjectName(block.subject)}`,
+      `Task: ${block.title}`,
+      block.reason ? `Why: ${block.reason}` : null,
+      '',
+      'Run this block with me: give me the work one piece at a time, check each answer and point out my mistakes. '
+        + 'Keep it to what fits in the time. When I say "wrap up", log it to Nook.',
+    ].filter((line) => line !== null).join('\n');
+  }
+
+  function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      return navigator.clipboard.writeText(text).then(() => true, () => fallbackCopy(text));
+    }
+    return Promise.resolve(fallbackCopy(text));
+  }
+
+  function fallbackCopy(text) {
+    const area = el('textarea', { value: text, readOnly: true, style: { position: 'fixed', opacity: '0' } });
+    document.body.append(area);
+    area.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch (err) { console.warn('Nook: copy failed', err); }
+    area.remove();
+    return ok;
+  }
+
+  function copyBlock(block, then) {
+    copyText(promptFor(block)).then((ok) => {
+      toast(ok ? then : 'Could not copy. Select the task text and copy it yourself.');
+    });
+  }
+
+  function rerender() {
+    // Let go of the link field first: views don't redraw under a focused input.
+    if (document.activeElement && document.activeElement.closest('.cl-ask')) document.activeElement.blur();
+    window.Nook.App.refresh();
+  }
+
+  function openProject(block) {
+    const url = links()[block.subject];
+    // Open first, while the tap still counts as a user action (or the pop-up gets blocked).
+    window.open(url || PROJECTS_HOME, '_blank', 'noopener');
+    if (url) {
+      copyBlock(block, 'Copied. Paste it into the Project to start.');
+      return;
+    }
+    copyBlock(block, `Copied. Open your ${subjectName(block.subject)} Project and paste it.`);
+    askingFor = block.subject;
+    draft = '';
+    rerender();
+  }
+
+  function saveLink(subjectId) {
+    const match = draft.trim().match(PROJECT_RE);
+    if (!match) {
+      toast('That isn\'t a Project link. It looks like https://claude.ai/project/…');
+      return;
+    }
+    Store.update((s) => ({ ...s, projectLinks: { ...(s.projectLinks || {}), [subjectId]: match[0] } }));
+    askingFor = '';
+    draft = '';
+    toast(`Saved. "Open Project" now goes straight to ${subjectName(subjectId)}.`);
+    rerender();
+  }
+
+  function forgetLink(subjectId) {
+    const rest = Object.fromEntries(Object.entries(links()).filter(([id]) => id !== subjectId));
+    Store.update((s) => ({ ...s, projectLinks: rest }));
+  }
+
+  function linkField(subjectId) {
+    return el('div.cl-ask', null,
+      el('input', {
+        type: 'url',
+        value: draft,
+        placeholder: `Paste your ${subjectName(subjectId)} Project link`,
+        'aria-label': `${subjectName(subjectId)} Project link`,
+        oninput: (e) => { draft = e.target.value; },
+        onkeydown: (e) => { if (e.key === 'Enter') saveLink(subjectId); if (e.key === 'Escape') { askingFor = ''; rerender(); } },
+      }),
+      el('button.btn.small.primary', { onclick: () => saveLink(subjectId) }, 'Save'),
+      el('button.linkish.small', { onclick: () => { askingFor = ''; rerender(); } }, 'later'));
+  }
+
+  /** The two buttons for a block, or the paste-the-link field when it is being asked for.
+      compact: small links that sit on the same line (the Focus screen has no room for a row). */
+  function tools(block, { compact = false } = {}) {
+    if (askingFor === block.subject) return linkField(block.subject);
+    const copy = () => copyBlock(block, 'Copied. Paste it into your Project.');
+    const openTitle = links()[block.subject] ? '' : 'The first time, Nook asks for this Project\'s link';
+    if (compact) {
+      return [
+        el('button.linkish.small', { onclick: copy, title: 'Copy this block as a message for Claude' }, 'copy for Claude'),
+        el('button.linkish.small', { onclick: () => openProject(block), title: openTitle || `Open the ${subjectName(block.subject)} Project` }, 'open Project ↗'),
+      ];
+    }
+    return el('div.cl-tools', null,
+      el('button.btn.small', { onclick: copy }, 'Copy for Claude'),
+      el('button.btn.small', { onclick: () => openProject(block), title: openTitle }, `Open ${subjectName(block.subject)} Project ↗`));
+  }
+
+  /** For Settings: the saved links, each removable. */
+  function savedLinks() {
+    const saved = Object.keys(links());
+    if (!saved.length) return null;
+    return el('div.cl-saved', null,
+      el('span.muted.small', null, 'Project links: '),
+      saved.map((id) => el('button.chip', { title: `Forget the ${subjectName(id)} link`, onclick: () => forgetLink(id) }, `${subjectName(id)} ×`)));
+  }
+
+  window.Nook.ClaudeLink = { tools, promptFor, savedLinks };
+})();

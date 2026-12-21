@@ -123,6 +123,8 @@
 
   function renderContext() {
     if (!refs) return;
+    // Don't redraw under someone typing (e.g. pasting a Project link into the plan line).
+    if (refs.task.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     const st = Store.get();
     const subj = Store.subjectById(st.activeSubjectId);
     mount(refs.subject,

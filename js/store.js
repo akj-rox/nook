@@ -81,6 +81,7 @@
     activeTaskId: null,
     activeBlockId: null, // the block of today's plan the timer is set up for
     timerBeforePlan: null, // the user's own timer settings, put back when the plan is over
+    projectLinks: {}, // subject id -> its claude.ai Project link
     tasks: [],
     sessions: [],
     countdowns: [],

@@ -139,6 +139,7 @@
       el('p.muted', null, `Signed in as ${st.email}. ${st.pending ? `${st.pending} change${st.pending > 1 ? 's' : ''} waiting to sync.` : 'Everything is synced.'}`),
       st.error ? el('p.muted.small', null, `Last sync problem: ${st.error}`) : null,
       toggleField('Start the next planned block by itself when a break ends', 'autopilotAutoStart'),
+      window.Nook.ClaudeLink.savedLinks(),
       el('div.row', null,
         el('button.btn', { onclick: () => { Cloud.refreshPlan(); Cloud.flush(); toast('Syncing…'); } }, 'Sync now'),
         el('button.btn', { onclick: () => Cloud.signOut() }, 'Sign out')),

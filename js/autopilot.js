@@ -209,7 +209,8 @@
         `${subjectName(b.subject)} · ${b.minutes}m${b.break_min ? ` + ${b.break_min}m break` : ''}`,
         b.bonus ? el('span.badge', null, 'bonus') : null,
         b.status === 'done' && b.actual_min ? el('span.badge', null, `${b.actual_min}m done`) : null),
-      b.reason ? el('div.ap-reason', null, b.reason) : null),
+      b.reason ? el('div.ap-reason', null, b.reason) : null,
+      isNext ? window.Nook.ClaudeLink.tools(b) : null),
     isOpen(b) ? el('div.ap-actions', null,
       running ? el('span.badge.live', null, 'running')
         : el('button.btn.small', { className: `btn small${isNext ? ' primary' : ''}`, onclick: () => startBlock(b) },
@@ -270,6 +271,7 @@
         el('span.muted', null, b.bonus ? 'Bonus: ' : `Block ${p.index(b)} of ${p.total}: `),
         el('strong', null, b.title),
         el('button.linkish.small', { onclick: () => skipBlock(b), title: 'Skip this block' }, ' skip'),
+        window.Nook.ClaudeLink.tools(b, { compact: true }),
       ];
     }
     const next = Cloud.status().signedIn ? nextBlock() : null;
