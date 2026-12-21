@@ -4,7 +4,7 @@
 (function () {
   'use strict';
 
-  const { Store, el, toast } = window.Nook;
+  const { Store, Timer, el, toast } = window.Nook;
   const PROJECTS_HOME = 'https://claude.ai/projects';
   const PROJECT_RE = /^https:\/\/claude\.ai\/project\/[A-Za-z0-9-]+/;
 
@@ -14,6 +14,8 @@
   const links = () => Store.get().projectLinks || {};
   const subjectName = (id) => (Store.subjectById(id) || { name: id }).name;
 
+  const onBreak = () => Timer.snapshot().mode !== 'focus';
+
   /** The message pasted into the Project at the start of a block. */
   function promptFor(block) {
     return [
@@ -21,6 +23,7 @@
       `Task: ${block.title}`,
       block.reason ? `Why: ${block.reason}` : null,
       '',
+      onBreak() ? 'I\'m on a break and this block is next. Get the first piece ready now so I can start as soon as I\'m back.' : null,
       'Run this block with me: give me the work one piece at a time, check each answer and point out my mistakes. '
         + 'Keep it to what fits in the time. When I say "wrap up", log it to Nook.',
     ].filter((line) => line !== null).join('\n');

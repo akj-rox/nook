@@ -50,14 +50,35 @@
     appendAll(container, children);
   }
 
+  const MESSAGE_MS = 4000;
+  const QUESTION_MS = 12000;
   let toastTimer = 0;
-  function toast(message, actions) {
+  let question = null; // the toast with buttons that is still waiting for an answer
+
+  function showToast(message, actions, ms, then) {
     const box = document.getElementById('toast');
-    mount(box, el('span', null, message), (actions || []).map((a) =>
-      el('button.chip', { onclick: () => { box.classList.remove('show'); a.run(); } }, a.label)));
+    mount(box, el('span', null, message), actions.map((a) =>
+      el('button.chip', { onclick: () => { question = null; box.classList.remove('show'); a.run(); } }, a.label)));
     box.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => box.classList.remove('show'), actions && actions.length ? 12000 : 4000);
+    toastTimer = setTimeout(then, ms);
+  }
+
+  function hideToast() {
+    question = null;
+    document.getElementById('toast').classList.remove('show');
+  }
+
+  const showQuestion = () => showToast(question.message, question.actions, QUESTION_MS, hideToast);
+
+  /** A short message, or a question with buttons. A message never costs you an unanswered question: it comes back after. */
+  function toast(message, actions) {
+    if (actions && actions.length) {
+      question = { message, actions };
+      showQuestion();
+      return;
+    }
+    showToast(message, [], MESSAGE_MS, question ? showQuestion : hideToast);
   }
 
   const pad = (n) => String(n).padStart(2, '0');

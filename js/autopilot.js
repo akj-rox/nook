@@ -306,6 +306,8 @@
       el('span.muted', null, 'Next: '),
       el('strong', null, `${subjectName(next.subject)} · ${next.title}`),
       el('button.linkish.small', { onclick: () => startBlock(next) }, ' start it'),
+      // Also there during a break, so Claude can prepare the block while you rest.
+      window.Nook.ClaudeLink.tools(next, { compact: true }),
     ];
   }
 
