@@ -61,24 +61,31 @@
       el('button.chip', { onclick: () => { question = null; box.classList.remove('show'); a.run(); } }, a.label)));
     box.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(then, ms);
+    if (Number.isFinite(ms)) toastTimer = setTimeout(then, ms);
   }
 
   function hideToast() {
+    clearTimeout(toastTimer);
     question = null;
     document.getElementById('toast').classList.remove('show');
   }
 
-  const showQuestion = () => showToast(question.message, question.actions, QUESTION_MS, hideToast);
+  const showQuestion = () => showToast(question.message, question.actions, question.ms, hideToast);
 
-  /** A short message, or a question with buttons. A message never costs you an unanswered question: it comes back after. */
-  function toast(message, actions) {
+  /** A short message, or a question with buttons. A message never costs you an unanswered question: it comes back after.
+      ms: how long a question waits (Infinity = until it is answered or dropped with dropQuestion(tag)). */
+  function toast(message, actions, { ms = QUESTION_MS, tag = '' } = {}) {
     if (actions && actions.length) {
-      question = { message, actions };
+      question = { message, actions, ms, tag };
       showQuestion();
       return;
     }
     showToast(message, [], MESSAGE_MS, question ? showQuestion : hideToast);
+  }
+
+  /** Take back a waiting question, if it is still the one with this tag. */
+  function dropQuestion(tag) {
+    if (question && question.tag === tag) hideToast();
   }
 
   const pad = (n) => String(n).padStart(2, '0');
@@ -93,5 +100,5 @@
   };
 
   window.Nook = window.Nook || {};
-  Object.assign(window.Nook, { el, svg, mount, toast, fmtClock, fmtMinutes, dayKey, pad });
+  Object.assign(window.Nook, { el, svg, mount, toast, dropQuestion, fmtClock, fmtMinutes, dayKey, pad });
 })();

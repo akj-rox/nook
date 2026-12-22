@@ -6,6 +6,9 @@
   const { Store } = window.Nook;
   const MIN_LOGGED_MS = 5 * 60 * 1000; // stopping early still counts if you did 5+ minutes
   const QUICK_SWITCH_MS = 2000; // a fast alt-tab is not a slip
+  const SAVE_KEY = 'nook.timer';
+  const SAVE_EVERY_MS = 5000;
+  const MAX_GAP_MS = 10 * 60 * 1000; // Nook closed for longer than this: the round waits, paused, instead of running on
 
   const t = {
     mode: 'focus', // focus | short | long
@@ -20,6 +23,10 @@
   };
   const listeners = { tick: new Set(), end: new Set(), wilt: new Set() };
   let intervalId = 0;
+  let ticker = null; // worker clock, see startTicking
+  let owner = false; // only one open Nook window saves and restores the round
+  let savedAt = 0;
+  let savedKey = '';
 
   const style = () => Store.get().settings.timerStyle;
   const isStopwatch = () => style() === 'stopwatch';
@@ -67,14 +74,104 @@
 
   function tick() {
     const snap = snapshot();
+    save();
     emit('tick', snap);
     if (t.running && !snap.stopwatch && snap.remainingMs <= 0) finish(true);
+  }
+
+  /** Browsers slow a hidden tab's timers to one tick a minute, so the chime could come late.
+      A worker's clock isn't slowed, so it does the ticking while the tab is hidden. */
+  function startTicking() {
+    stopInterval();
+    intervalId = setInterval(tick, 250);
+    try {
+      const url = URL.createObjectURL(new Blob(['setInterval(() => postMessage(0), 1000)'], { type: 'text/javascript' }));
+      ticker = new Worker(url);
+      URL.revokeObjectURL(url);
+      ticker.onmessage = () => { if (t.running && document.hidden) tick(); };
+    } catch (err) {
+      console.warn('Nook: background clock unavailable', err);
+    }
   }
 
   function stopInterval() {
     clearInterval(intervalId);
     intervalId = 0;
+    if (ticker) ticker.terminate();
+    ticker = null;
   }
+
+  /* ---------- the round survives a refresh, a crash or a closed window ---------- */
+  const underway = () => t.running || Boolean(t.session) || (t.mode !== 'focus' && t.remainingMs < durationMs(t.mode));
+
+  function save(force) {
+    if (!owner) return;
+    const key = `${t.mode}|${t.running}|${Boolean(t.session)}|${underway()}`;
+    if (!force && key === savedKey && Date.now() - savedAt < SAVE_EVERY_MS) return;
+    savedKey = key;
+    savedAt = Date.now();
+    try {
+      if (underway()) localStorage.setItem(SAVE_KEY, JSON.stringify({ ...t, lastSeen: Date.now() }));
+      else localStorage.removeItem(SAVE_KEY);
+    } catch (err) {
+      console.warn('Nook: could not save the round', err);
+    }
+  }
+
+  function readSaved() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
+      return saved && ['focus', 'short', 'long'].includes(saved.mode) && Number.isFinite(saved.lastSeen) ? saved : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** True in the first open Nook window; the browser frees the claim when that window closes. */
+  function claim() {
+    if (!navigator.locks) return Promise.resolve(true);
+    const attempt = () => new Promise((resolve) => {
+      navigator.locks.request('nook-timer', { ifAvailable: true }, (lock) => {
+        resolve(Boolean(lock));
+        return lock ? new Promise(() => {}) : undefined; // keep it for as long as this page lives
+      }).catch(() => resolve(false));
+    });
+    // On a refresh the old page can take a moment to let go.
+    return attempt().then((ok) => ok || new Promise((r) => setTimeout(r, 600)).then(attempt));
+  }
+
+  /** Pick the last round or break back up. Resolves to 'running', 'paused', 'logged' or null. */
+  async function restore() {
+    owner = await claim();
+    const saved = owner ? readSaved() : null;
+    if (!saved || underway()) return null;
+    const gap = Date.now() - saved.lastSeen;
+    const focus = saved.mode === 'focus';
+    if (focus ? !saved.session : gap > MAX_GAP_MS) { save(true); return null; }
+
+    const goesOn = saved.running && gap <= MAX_GAP_MS;
+    Object.assign(t, {
+      mode: saved.mode,
+      running: goesOn,
+      endsAt: saved.endsAt,
+      runStartedAt: saved.runStartedAt,
+      focusDone: saved.focusDone || 0,
+      session: saved.session,
+      hiddenAt: 0,
+      // Time with Nook closed for long doesn't count: stop the clock when it was last seen.
+      remainingMs: saved.running && !goesOn ? Math.max(0, saved.endsAt - saved.lastSeen) : saved.remainingMs,
+      elapsedBefore: saved.elapsedBefore + (saved.running && !goesOn && isStopwatch() ? saved.lastSeen - saved.runStartedAt : 0),
+    });
+    if (focus && !goesOn && new Date(saved.lastSeen).toDateString() !== new Date().toDateString()) {
+      t.session = { ...t.session, endedAt: saved.lastSeen };
+      finish(false); // yesterday's round: log what was done
+      return 'logged';
+    }
+    if (goesOn) startTicking();
+    tick();
+    return goesOn ? 'running' : 'paused';
+  }
+  window.addEventListener('pagehide', () => save(true));
 
   function clearRun(mode) {
     stopInterval();
@@ -93,7 +190,7 @@
   function start() {
     if (t.running) return;
     if (t.mode === 'focus' && !t.session) {
-      t.session = { startedAt: Date.now(), slips: 0, awayMs: 0, wilted: false };
+      t.session = { id: Store.uid(), startedAt: Date.now(), slips: 0, awayMs: 0, wilted: false };
     }
     t.running = true;
     if (isStopwatch() && t.mode === 'focus') t.runStartedAt = Date.now();
@@ -101,7 +198,7 @@
       if (t.remainingMs <= 0) t.remainingMs = durationMs(t.mode);
       t.endsAt = Date.now() + t.remainingMs;
     }
-    intervalId = setInterval(tick, 250);
+    startTicking();
     tick();
   }
 
@@ -116,12 +213,18 @@
 
   const toggle = () => (t.running ? pause() : start());
 
+  /** When the round really ended: the laptop may have slept past the end of it. */
+  function endedAt() {
+    if (t.session.endedAt) return t.session.endedAt;
+    return t.running && !isStopwatch() ? Math.min(Date.now(), t.endsAt) : Date.now();
+  }
+
   function buildRecord(elapsed, completed) {
     const st = Store.get();
     return {
-      id: Store.uid(),
+      id: t.session.id || Store.uid(),
       startedAt: t.session.startedAt,
-      endedAt: Date.now(),
+      endedAt: endedAt(),
       minutes: Math.round(elapsed / 60000),
       subjectId: st.activeSubjectId,
       taskId: st.activeTaskId,
@@ -196,6 +299,9 @@
     pause,
     toggle,
     skip: () => finish(isStopwatch() && t.mode === 'focus'),
+    /** The work is done before the clock is: log the round as finished and go on to the break. */
+    complete: () => { if (t.mode === 'focus' && t.session) finish(true); },
+    restore,
     reset: () => setMode(t.mode),
     setMode,
     snapshot,

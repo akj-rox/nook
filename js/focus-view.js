@@ -195,23 +195,32 @@
     }
   }
 
-  function askRating(record) {
+  const RATING = 'rating';
+
+  /** Waits through the break (you may be in another window). The next round takes it away. */
+  function askRating(record, { askUnfinished = false } = {}) {
     const rate = (rating) => Store.update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === record.id ? { ...x, rating } : x)) }));
     toast(`${record.minutes} min logged${record.slips ? ` · ${record.slips} slip${record.slips > 1 ? 's' : ''}` : ''}. How was that round?`, [
       { label: 'Locked in', run: () => rate(3) },
       { label: 'Okay', run: () => rate(2) },
       { label: 'Scattered', run: () => rate(1) },
-    ]);
+      ...(askUnfinished ? [{
+        label: 'Task not finished',
+        run: () => { window.Nook.Autopilot.setUnfinished(record.blockId, true); askRating(record); },
+      }] : []),
+      { label: 'Skip', run: () => {} },
+    ], { ms: Infinity, tag: RATING });
   }
 
   Timer.on('tick', renderTick);
+  Timer.on('tick', (snap) => { if (snap.running && snap.mode === 'focus') window.Nook.dropQuestion(RATING); });
   Timer.on('end', ({ mode, completed, record, next }) => {
     if (record) Store.update((s) => ({ ...s, sessions: [...s.sessions, record] }));
     if (completed) {
       Sounds.chime(Store.get().settings.chimeVolume);
       notify(mode === 'focus' ? 'Round done' : 'Break over', mode === 'focus' ? `Time for a ${next === 'long' ? 'long ' : ''}break.` : 'Back to it.');
     }
-    if (record) askRating(record);
+    if (record) askRating(record, { askUnfinished: completed && Boolean(record.blockId) });
   });
   Timer.on('wilt', ({ awaySec }) => toast(`You were away ${awaySec}s — this round's plant wilted. Keep going; the time still counts.`));
 

@@ -563,7 +563,13 @@ button.ap-mini-title:hover { color: var(--accent); }
 .ap-block.next { border-color: color-mix(in srgb, var(--c) 75%, transparent); box-shadow: 0 0 18px color-mix(in srgb, var(--c) 22%, transparent); }
 .ap-block.done, .ap-block.skipped { opacity: 0.55; }
 .ap-block.done .ap-title { text-decoration: line-through; }
+.ap-block.unfinished .ap-title { text-decoration: none; }
 .ap-block.bonus { border-style: dashed; }
+.ap-unfinished { font-size: inherit; padding: 0; }
+.ap-upcoming h4 { margin: 8px 0 4px; }
+.ap-upcoming ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.ap-upcoming li { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: baseline; padding: 5px 10px; font-size: 0.82rem; border-left: 3px solid var(--c); border-radius: var(--r-sm); background: rgba(255, 255, 255, 0.04); }
+.ap-upcoming strong { font-variant-numeric: tabular-nums; }
 .ap-mark {
   width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.75rem; font-weight: 600;
   border: 2px solid var(--c); color: var(--ink-soft); font-variant-numeric: tabular-nums;

@@ -13,6 +13,8 @@
   const OUTBOX_KEY = 'nook.outbox';
   const SYNCED_KEY = 'nook.syncedSessions';
   const PLAN_KEY = 'nook.plan';
+  const UPCOMING_KEY = 'nook.upcoming';
+  const UPCOMING_MAX = 12;
   const SESSION_WINDOW_DAYS = 30; // older sessions aren't uploaded
   const RETRY_MS = 60 * 1000;
   const PLAN_REFRESH_MS = 5 * 60 * 1000;
@@ -176,13 +178,33 @@
     return plan.date === dayKey(new Date()) ? plan.blocks : [];
   }
 
+  /** Exams, tests and deadlines still to come, nearest first. */
+  function upcoming() {
+    const today = dayKey(new Date());
+    return readJson(UPCOMING_KEY, []).filter((a) => a.due_date >= today);
+  }
+
+  async function refreshUpcoming() {
+    const { data, error } = await client.from('assessments')
+      .select('subject, title, kind, due_date')
+      .eq('done', false)
+      .gte('due_date', dayKey(new Date()))
+      .order('due_date')
+      .limit(UPCOMING_MAX);
+    if (error) { console.warn('Nook: could not load exam dates', error); return; }
+    if (!user || JSON.stringify(data) === JSON.stringify(readJson(UPCOMING_KEY, []))) return;
+    writeJson(UPCOMING_KEY, data || []);
+    emit();
+  }
+
   async function refreshPlan() {
     if (!client || !user) return todaysBlocks();
+    refreshUpcoming().catch((err) => console.warn('Nook: could not load exam dates', err));
     const date = dayKey(new Date());
     // Changes waiting at the start may be uploaded while the fetch runs; overlay them either way.
     const pendingBefore = readJson(OUTBOX_KEY, []).filter((x) => x.kind === 'block');
     const { data, error } = await client.from('plan_blocks')
-      .select('id, plan_date, position, subject, task_id, title, minutes, break_min, reason, bonus, status, actual_min, rating')
+      .select('id, plan_date, position, subject, task_id, title, minutes, break_min, reason, bonus, status, actual_min, rating, unfinished')
       .eq('plan_date', date)
       .order('position');
     if (error) {
@@ -240,6 +262,7 @@
     await client.auth.signOut();
     // The plan belongs to the account; unsent changes stay and go up at the next sign-in.
     localStorage.removeItem(PLAN_KEY);
+    localStorage.removeItem(UPCOMING_KEY);
     emit();
   }
 
@@ -294,6 +317,7 @@
     signOut,
     refreshPlan,
     todaysBlocks,
+    upcoming,
     updateBlock,
     saveDayContext,
     flush,

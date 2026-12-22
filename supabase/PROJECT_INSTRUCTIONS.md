@@ -1,7 +1,7 @@
 # Nook sync: instructions for each claude.ai Project
 
 Paste the block below into each subject Project's **instructions**, replacing `SUBJECT_ID` with:
-`math`, `cs`, `phys`, `fr`, `tok`, `ee`, `sat` or `olymp`.
+`math`, `cs`, `phys`, `fr`, `econ`, `eng`, `tok`, `ee`, `sat` or `olymp`.
 
 ---
 
@@ -27,5 +27,7 @@ JSON fields (only include what you actually know, never invent):
     select nook.log_study('SUBJECT_ID', $json${"covered": "...", "struggled": "...", "next_steps": "...", "minutes": 45, "topics": [{"name": "Binomial theorem", "status": "shaky"}], "tasks": [{"title": "...", "est_min": 30, "priority": 2}]}$json$::jsonb);
 
 **"what's my Nook plan"**. Run `select nook.subject_context('SUBJECT_ID');` and tell me today's block for this subject, what I did recently and the next deadlines.
+
+If we stopped part-way through a task, include it in "tasks" with "status": "open" and say in the title what is left, so it gets planned again.
 
 Always show me the one-line result the function returns. If it returns an error, fix the JSON and try once more, then tell me.

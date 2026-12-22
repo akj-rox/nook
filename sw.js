@@ -12,8 +12,11 @@ self.addEventListener('fetch', (e) => {
   e.respondWith(
     fetch(e.request)
       .then((res) => {
-        const copy = res.clone();
-        caches.open(CACHE).then((c) => c.put(e.request, copy));
+        // Keep only complete, successful answers, so an error page is never what you get offline.
+        if (res.status === 200) {
+          const copy = res.clone();
+          caches.open(CACHE).then((c) => c.put(e.request, copy)).catch((err) => console.warn('Nook: not cached', err));
+        }
         return res;
       })
       .catch(() => caches.match(e.request)),

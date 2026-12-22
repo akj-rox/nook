@@ -113,6 +113,25 @@
     loadNext('Skipped. Up next: ');
   }
 
+  /** The task is done, whatever the clock says. */
+  function finishBlock(block) {
+    const isCurrent = current() && current().id === block.id;
+    const midRound = isCurrent && timerBusy();
+    if (midRound) Timer.complete(); // logs the round, marks the block done, starts the break
+    const b = findBlock(block.id);
+    if (b && isOpen(b)) Cloud.updateBlock(b.id, { status: 'done' });
+    if (!isCurrent || midRound) return;
+    Store.update((s) => ({ ...s, activeBlockId: null }));
+    loadNext('Done. Up next: ');
+  }
+
+  /** The round is over but the task isn't: the time counts and the task goes back on Claude's list. */
+  function setUnfinished(id, unfinished) {
+    if (!findBlock(id)) return;
+    Cloud.updateBlock(id, { unfinished });
+    if (unfinished) toast('Noted. Claude will plan the rest of it.');
+  }
+
   /* ---------- following the timer ---------- */
   let markedActive = '';
   Timer.on('tick', (snap) => {
@@ -199,7 +218,7 @@
     const isCurrent = current() && current().id === b.id;
     const running = isCurrent && Timer.snapshot().running;
     return el('li', {
-      className: `ap-block ${b.status}${isNext ? ' next' : ''}${b.bonus ? ' bonus' : ''}`,
+      className: `ap-block ${b.status}${b.unfinished ? ' unfinished' : ''}${isNext ? ' next' : ''}${b.bonus ? ' bonus' : ''}`,
       style: { '--c': subjectColor(b.subject) },
     },
     statusMark(b, isNext),
@@ -208,14 +227,44 @@
       el('div.ap-meta', null,
         `${subjectName(b.subject)} · ${b.minutes}m${b.break_min ? ` + ${b.break_min}m break` : ''}`,
         b.bonus ? el('span.badge', null, 'bonus') : null,
-        b.status === 'done' && b.actual_min ? el('span.badge', null, `${b.actual_min}m done`) : null),
+        b.status === 'done' && b.actual_min ? el('span.badge', null, `${b.actual_min}m done`) : null,
+        b.status === 'done' ? el('button.linkish.ap-unfinished', {
+          title: b.unfinished ? 'It is finished after all' : 'Put the task back on Claude\'s list',
+          onclick: () => setUnfinished(b.id, !b.unfinished),
+        }, b.unfinished ? 'not finished (undo)' : 'not finished?') : null),
       b.reason ? el('div.ap-reason', null, b.reason) : null,
       isNext ? window.Nook.ClaudeLink.tools(b) : null),
     isOpen(b) ? el('div.ap-actions', null,
       running ? el('span.badge.live', null, 'running')
         : el('button.btn.small', { className: `btn small${isNext ? ' primary' : ''}`, onclick: () => startBlock(b) },
           isCurrent && Timer.snapshot().inSession ? 'Resume' : 'Start'),
+      el('button.icon-btn.tiny', { title: 'Mark as done', 'aria-label': `Mark ${b.title} as done`, onclick: () => finishBlock(b) }, icon('check')),
       el('button.icon-btn.tiny', { title: 'Skip this block', 'aria-label': `Skip ${b.title}`, onclick: () => skipBlock(b) }, icon('skip'))) : null);
+  }
+
+  /* ---------- exams and deadlines ---------- */
+  const daysTo = (date) => Math.round((new Date(`${date}T00:00:00`) - new Date(new Date().toDateString())) / 86400000);
+  const UPCOMING_SHOWN = 6;
+
+  function upcomingList() {
+    const list = Cloud.upcoming().slice(0, UPCOMING_SHOWN);
+    if (!list.length) return null;
+    return el('div.ap-upcoming', null,
+      el('h4', null, 'Coming up'),
+      el('ul', null, list.map((a) => {
+        const days = daysTo(a.due_date);
+        return el('li', { style: { '--c': subjectColor(a.subject) } },
+          el('strong', null, days === 0 ? 'today' : `${days}d`),
+          el('span', null, a.title),
+          el('small.muted', null, new Date(`${a.due_date}T00:00:00`).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })));
+      })));
+  }
+
+  /** The nearest exam or test, for the Home screen: { name, days } or null. */
+  function nextExam() {
+    if (!Cloud.status().signedIn) return null;
+    const a = Cloud.upcoming().find((x) => ['exam', 'test', 'mock'].includes(x.kind));
+    return a ? { name: `${subjectName(a.subject)} ${a.kind}`, title: a.title, days: daysTo(a.due_date) } : null;
   }
 
   /** The "Today's plan" section at the top of the Planner panel. */
@@ -241,6 +290,7 @@
       all.length ? el('ol.ap-list', null, all.map((b) => blockRow(b, next))) : null,
       allDone ? el('p.ap-done', null, all.some(isOpen) ? 'Core plan done. Anything left is bonus.' : 'Today\'s plan is done.') : null,
       !all.length || allDone || new Date().getHours() >= EVENING_HOUR ? checkinCard() : null,
+      upcomingList(),
       status.error ? el('p.muted.small', null, `Sync: ${status.error}`) : null);
   }
 
@@ -296,6 +346,7 @@
       return [
         el('span.muted', null, b.bonus ? 'Bonus: ' : `Block ${p.index(b)} of ${p.total}: `),
         el('strong', null, b.title),
+        el('button.linkish.small', { onclick: () => finishBlock(b), title: 'Finished before the timer? Log it and take the break' }, ' done'),
         el('button.linkish.small', { onclick: () => skipBlock(b), title: 'Skip this block' }, ' skip'),
         window.Nook.ClaudeLink.tools(b, { compact: true }),
       ];
@@ -315,5 +366,5 @@
   const homeStartsBlock = () => Boolean(nextBlock()) && !breakUnderway()
     && !(timerBusy() && !current());
 
-  window.Nook.Autopilot = { current, nextBlock, startBlock, skipBlock, stepOff, homeStartsBlock, renderPlan, miniPlan, homeLine, focusLine };
+  window.Nook.Autopilot = { current, nextBlock, startBlock, skipBlock, finishBlock, setUnfinished, nextExam, stepOff, homeStartsBlock, renderPlan, miniPlan, homeLine, focusLine };
 })();

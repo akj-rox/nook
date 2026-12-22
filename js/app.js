@@ -95,7 +95,11 @@
     const st = Store.get();
     const stats = N.Stats.summary();
     const due = N.Cards.dueCount();
-    const next = N.Desk.upcomingCountdowns()[0];
+    // Your own countdown or the nearest exam Claude knows about, whichever comes first.
+    const own = N.Desk.upcomingCountdowns()[0];
+    const exam = N.Autopilot.nextExam();
+    const examFirst = Boolean(exam && (!own || exam.days < own.days));
+    const next = examFirst ? exam : own;
     const task = N.Tasks.active();
     $('#greeting').textContent = greeting(st.settings.name);
     $('#quote').textContent = st.settings.showQuote ? N.Desk.quoteOfDay() : '';
@@ -103,7 +107,7 @@
       el('button.glance', { onclick: () => openPanel('stats') }, el('strong', null, fmtMinutes(stats.today)), ` of ${fmtMinutes(stats.goal)} today`),
       stats.streak ? el('button.glance', { onclick: () => openPanel('stats') }, N.icon('flame', 'streak-flame'), el('strong', null, stats.streak), ` day streak`) : null,
       due ? el('button.glance', { onclick: () => openPanel('cards') }, el('strong', null, due), ` card${due > 1 ? 's' : ''} due`) : null,
-      next ? el('button.glance', { onclick: () => openPanel('desk') }, el('strong', null, next.days === 0 ? 'Today' : `${next.days}d`), ` to ${next.name}`) : null);
+      next ? el('button.glance', { title: next.title || '', onclick: () => openPanel(examFirst ? 'planner' : 'desk') }, el('strong', null, next.days === 0 ? 'Today' : `${next.days}d`), ` to ${next.name}`) : null);
     const planLine = N.Autopilot.homeLine();
     const nextBlock = N.Autopilot.homeStartsBlock() ? N.Autopilot.nextBlock() : null;
     mount($('#home-task'), planLine || (task
@@ -243,6 +247,10 @@
     });
 
     N.Cloud.on(refresh);
+    Timer.restore().then((how) => {
+      if (how === 'running') N.toast('Your round kept going.');
+      if (how === 'paused') N.toast('Your round is paused where you left it. Press Resume to go on.');
+    });
 
     applyLook();
     applyViewMode();

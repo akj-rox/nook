@@ -26,7 +26,8 @@
     refs.bar.style.width = `${Math.min(1, snap.progress) * 100}%`;
     pipWin.document.body.classList.toggle('brk', snap.mode !== 'focus');
     const task = window.Nook.Tasks.active();
-    refs.task.textContent = task ? task.title : (Store.subjectById(Store.get().activeSubjectId) || {}).name || '';
+    const block = window.Nook.Autopilot && window.Nook.Autopilot.current();
+    refs.task.textContent = block ? block.title : task ? task.title : (Store.subjectById(Store.get().activeSubjectId) || {}).name || '';
   }
 
   async function open() {
