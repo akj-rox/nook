@@ -5,7 +5,7 @@
 (function () {
   'use strict';
 
-  const { Store, Timer, Cloud, el, mount, toast, fmtMinutes, dayKey, icon } = window.Nook;
+  const { Store, Timer, Cloud, el, mount, toast, fmtMinutes, dayKey, icon, aiName } = window.Nook;
   const CHECKIN_KEY = 'nook.checkin';
   const CHECKIN_HOURS = [1, 2, 3, 4, 5, 6];
   const EVENING_HOUR = 18; // after this the check-in asks about tomorrow
@@ -129,7 +129,7 @@
   function setUnfinished(id, unfinished) {
     if (!findBlock(id)) return;
     Cloud.updateBlock(id, { unfinished });
-    if (unfinished) toast('Noted. Claude will plan the rest of it.');
+    if (unfinished) toast(`Noted. ${aiName()} will plan the rest of it.`);
   }
 
   /* ---------- following the timer ---------- */
@@ -192,13 +192,13 @@
     const save = (hours) => {
       Cloud.saveDayContext(day, hours * 60, null);
       localStorage.setItem(CHECKIN_KEY, JSON.stringify({ day, hours }));
-      toast(`Saved: about ${hours}h ${isToday ? 'today' : 'tomorrow'}. Ask Claude to plan your day.`);
+      toast(`Saved: about ${hours}h ${isToday ? 'today' : 'tomorrow'}. Ask ${aiName()} to plan your day.`);
       window.Nook.App.refresh();
     };
     return el('div.ap-card.ap-checkin', null,
       el('strong', null, isToday ? 'No plan for today yet' : 'Plan for tomorrow'),
       el('p.muted', null, done
-        ? `You said about ${saved.hours}h. Message Claude "plan my day" and it shows up here.`
+        ? `You said about ${saved.hours}h. ${Cloud.status().custom ? `Now copy your info for ${aiName()} below.` : `Message ${aiName()} "plan my day" and it shows up here.`}`
         : `How much time can you study ${isToday ? 'today' : 'tomorrow'}?`),
       el('div.row', null, CHECKIN_HOURS.map((h) => el('button.chip', {
         className: `chip${done && saved.hours === h ? ' on' : ''}`,
@@ -229,7 +229,7 @@
         b.bonus ? el('span.badge', null, 'bonus') : null,
         b.status === 'done' && b.actual_min ? el('span.badge', null, `${b.actual_min}m done`) : null,
         b.status === 'done' ? el('button.linkish.ap-unfinished', {
-          title: b.unfinished ? 'It is finished after all' : 'Put the task back on Claude\'s list',
+          title: b.unfinished ? 'It is finished after all' : `Put the task back on ${aiName()}'s list`,
           onclick: () => setUnfinished(b.id, !b.unfinished),
         }, b.unfinished ? 'not finished (undo)' : 'not finished?') : null),
       b.reason ? el('div.ap-reason', null, b.reason) : null,
@@ -273,8 +273,8 @@
     if (!status.available) return null;
     if (!status.signedIn) {
       return el('div.ap-card', null,
-        el('strong', null, 'Claude\'s daily plan'),
-        el('p.muted', null, 'Sign in once and the plan Claude writes for your day shows up here, ready to run block by block.'),
+        el('strong', null, `${aiName()}'s daily plan`),
+        el('p.muted', null, `Sign in once and the plan ${aiName()} writes for your day shows up here, ready to run block by block.`),
         el('button.btn.small', { onclick: () => window.Nook.App.openPanel('settings') }, 'Sign in in Settings'));
     }
     const all = blocks();
@@ -290,6 +290,7 @@
       all.length ? el('ol.ap-list', null, all.map((b) => blockRow(b, next))) : null,
       allDone ? el('p.ap-done', null, all.some(isOpen) ? 'Core plan done. Anything left is bonus.' : 'Today\'s plan is done.') : null,
       !all.length || allDone || new Date().getHours() >= EVENING_HOUR ? checkinCard() : null,
+      window.Nook.AiBridge.card(),
       upcomingList(),
       status.error ? el('p.muted.small', null, `Sync: ${status.error}`) : null);
   }

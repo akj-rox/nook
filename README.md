@@ -49,3 +49,6 @@ A synced copy lives in `OneDrive\Nook`. On any Windows PC: double-click `Start N
 ## Sounds
 44 sounds, grouped like Flocus's list: Rain (5), Nature (11), Places (12, incl. exam hall, library, cafés, airport, train), Things (7, incl. record player static, cat purr, clock), and Noise & tones (white/pink/brown noise, a warm pad, five binaural beats; binaural needs headphones).
 The 35 recordings in `sounds/` are Pixabay field recordings (Pixabay licence, free to use), cut to 60-second seamless loops at matched loudness (~25 MB). "Exam hall" is a Nook mix of a quiet room tone and pen-on-paper writing. They play through Web Audio so loops are gapless.
+
+## For a friend, with their own database
+`gemini-kit/SETUP.md` walks an AI agent (Gemini in the Antigravity CLI) through it: own Supabase project, Settings → "Use your own Supabase project", skills and notebook instructions. After adding a migration, run `node gemini-kit/build-setup.js` to refresh `gemini-kit/setup.sql`.

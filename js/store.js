@@ -53,6 +53,7 @@
       cyclesBeforeLong: 4,
       autoStartBreaks: true,
       autoStartFocus: false,
+      assistant: 'claude', // claude | gemini: whose name and links the plan screens use
       autopilotAutoStart: false, // start the next planned block by itself when a break ends
       strictMode: false,
       strictGraceSec: 15,
@@ -81,7 +82,7 @@
     activeTaskId: null,
     activeBlockId: null, // the block of today's plan the timer is set up for
     timerBeforePlan: null, // the user's own timer settings, put back when the plan is over
-    projectLinks: {}, // subject id -> its claude.ai Project link
+    projectLinks: {}, // subject id -> its Claude Project or Gemini notebook link
     tasks: [],
     sessions: [],
     countdowns: [],
@@ -188,4 +189,5 @@
 
   window.Nook = window.Nook || {};
   window.Nook.Store = Store;
+  window.Nook.aiName = () => (state.settings.assistant === 'gemini' ? 'Gemini' : 'Claude');
 })();

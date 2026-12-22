@@ -4,14 +4,19 @@
 (function () {
   'use strict';
 
-  const { Store, Timer, el, toast } = window.Nook;
-  const PROJECTS_HOME = 'https://claude.ai/projects';
-  const PROJECT_RE = /^https:\/\/claude\.ai\/project\/[A-Za-z0-9-]+/;
+  const { Store, Timer, el, toast, aiName } = window.Nook;
+  const HOMES = {
+    claude: { home: 'https://claude.ai/projects', re: /^https:\/\/claude\.ai\/project\/[A-Za-z0-9-]+/, word: 'Project', example: 'https://claude.ai/project/…' },
+    gemini: { home: 'https://gemini.google.com/', re: /^https:\/\/(gemini|notebooklm)\.google\.com\/[^\s]+/, word: 'notebook', example: 'https://gemini.google.com/…' },
+  };
+  const ai = () => HOMES[Store.get().settings.assistant] || HOMES.claude;
 
   let askingFor = ''; // subject id whose Project link is being asked for
   let draft = '';
 
   const links = () => Store.get().projectLinks || {};
+  /** A subject's saved link, if it belongs to the AI in use now. */
+  const linkFor = (id) => (ai().re.test(links()[id] || '') ? links()[id] : '');
   const subjectName = (id) => (Store.subjectById(id) || { name: id }).name;
 
   const onBreak = () => Timer.snapshot().mode !== 'focus';
@@ -25,7 +30,8 @@
       '',
       onBreak() ? 'I\'m on a break and this block is next. Get the first piece ready now so I can start as soon as I\'m back.' : null,
       'Run this block with me: give me the work one piece at a time, check each answer and point out my mistakes. '
-        + 'Keep it to what fits in the time. When I say "wrap up", log it to Nook.',
+        + 'Keep it to what fits in the time. When I say "wrap up", '
+        + (ai() === HOMES.gemini ? 'give me the Nook log as a JSON code block I can paste into Nook.' : 'log it to Nook.'),
     ].filter((line) => line !== null).join('\n');
   }
 
@@ -59,29 +65,29 @@
   }
 
   function openProject(block) {
-    const url = links()[block.subject];
+    const url = linkFor(block.subject);
     // Open first, while the tap still counts as a user action (or the pop-up gets blocked).
-    window.open(url || PROJECTS_HOME, '_blank', 'noopener');
+    window.open(url || ai().home, '_blank', 'noopener');
     if (url) {
-      copyBlock(block, 'Copied. Paste it into the Project to start.');
+      copyBlock(block, `Copied. Paste it into the ${ai().word} to start.`);
       return;
     }
-    copyBlock(block, `Copied. Open your ${subjectName(block.subject)} Project and paste it.`);
+    copyBlock(block, `Copied. Open your ${subjectName(block.subject)} ${ai().word} and paste it.`);
     askingFor = block.subject;
     draft = '';
     rerender();
   }
 
   function saveLink(subjectId) {
-    const match = draft.trim().match(PROJECT_RE);
+    const match = draft.trim().match(ai().re);
     if (!match) {
-      toast('That isn\'t a Project link. It looks like https://claude.ai/project/…');
+      toast(`That isn't a ${ai().word} link. It looks like ${ai().example}`);
       return;
     }
     Store.update((s) => ({ ...s, projectLinks: { ...(s.projectLinks || {}), [subjectId]: match[0] } }));
     askingFor = '';
     draft = '';
-    toast(`Saved. "Open Project" now goes straight to ${subjectName(subjectId)}.`);
+    toast(`Saved. "Open ${ai().word}" now goes straight to ${subjectName(subjectId)}.`);
     rerender();
   }
 
@@ -95,8 +101,8 @@
       el('input', {
         type: 'url',
         value: draft,
-        placeholder: `Paste your ${subjectName(subjectId)} Project link`,
-        'aria-label': `${subjectName(subjectId)} Project link`,
+        placeholder: `Paste your ${subjectName(subjectId)} ${ai().word} link`,
+        'aria-label': `${subjectName(subjectId)} ${ai().word} link`,
         oninput: (e) => { draft = e.target.value; },
         onkeydown: (e) => { if (e.key === 'Enter') saveLink(subjectId); if (e.key === 'Escape') { askingFor = ''; rerender(); } },
       }),
@@ -108,17 +114,17 @@
       compact: small links that sit on the same line (the Focus screen has no room for a row). */
   function tools(block, { compact = false } = {}) {
     if (askingFor === block.subject) return linkField(block.subject);
-    const copy = () => copyBlock(block, 'Copied. Paste it into your Project.');
-    const openTitle = links()[block.subject] ? '' : 'The first time, Nook asks for this Project\'s link';
+    const copy = () => copyBlock(block, `Copied. Paste it into your ${ai().word}.`);
+    const openTitle = linkFor(block.subject) ? '' : `The first time, Nook asks for this ${ai().word}'s link`;
     if (compact) {
       return [
-        el('button.linkish.small', { onclick: copy, title: 'Copy this block as a message for Claude' }, 'copy for Claude'),
-        el('button.linkish.small', { onclick: () => openProject(block), title: openTitle || `Open the ${subjectName(block.subject)} Project` }, 'open Project ↗'),
+        el('button.linkish.small', { onclick: copy, title: `Copy this block as a message for ${aiName()}` }, `copy for ${aiName()}`),
+        el('button.linkish.small', { onclick: () => openProject(block), title: openTitle || `Open the ${subjectName(block.subject)} ${ai().word}` }, `open ${ai().word} ↗`),
       ];
     }
     return el('div.cl-tools', null,
-      el('button.btn.small', { onclick: copy }, 'Copy for Claude'),
-      el('button.btn.small', { onclick: () => openProject(block), title: openTitle }, `Open ${subjectName(block.subject)} Project ↗`));
+      el('button.btn.small', { onclick: copy }, `Copy for ${aiName()}`),
+      el('button.btn.small', { onclick: () => openProject(block), title: openTitle }, `Open ${subjectName(block.subject)} ${ai().word} ↗`));
   }
 
   /** For Settings: the saved links, each removable. */
@@ -126,7 +132,7 @@
     const saved = Object.keys(links());
     if (!saved.length) return null;
     return el('div.cl-saved', null,
-      el('span.muted.small', null, 'Project links: '),
+      el('span.muted.small', null, 'Subject chat links: '),
       saved.map((id) => el('button.chip', { title: `Forget the ${subjectName(id)} link`, onclick: () => forgetLink(id) }, `${subjectName(id)} ×`)));
   }
 

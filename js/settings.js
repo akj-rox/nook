@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const { Store, el, mount, toast } = window.Nook;
+  const { Store, el, mount, toast, aiName } = window.Nook;
 
   const clampInt = (v, lo, hi, fallback) => {
     const n = parseInt(v, 10);
@@ -118,6 +118,31 @@
     ];
   }
 
+  /** Which AI the plan screens talk about, and (for someone else using this site) their own database. */
+  function connectionSection() {
+    const Cloud = window.Nook.Cloud;
+    const st = Cloud.status();
+    const url = el('input', { placeholder: 'https://abcdefgh.supabase.co', 'aria-label': 'Supabase project URL', maxLength: 100 });
+    const key = el('input', { placeholder: 'sb_publishable_…', 'aria-label': 'Supabase publishable key', maxLength: 400 });
+    const save = () => {
+      const { error } = Cloud.connect(url.value, key.value);
+      if (error) { toast(error); return; }
+      location.reload();
+    };
+    return [
+      el('label.setting', null, el('span', null, 'Your AI'),
+        el('select', { onchange: (e) => { Store.setSetting('assistant', e.target.value); render(); } },
+          [['claude', 'Claude'], ['gemini', 'Gemini']].map(([v, label]) =>
+            el('option', { value: v, selected: Store.get().settings.assistant === v }, label)))),
+      st.custom
+        ? el('div.row', null, el('span.muted', null, 'Connected to your own Supabase project.'),
+          el('button.btn.small', { onclick: () => { Cloud.disconnect(); location.reload(); } }, 'Disconnect'))
+        : el('details', null, el('summary.muted', null, 'Use your own Supabase project'),
+          el('p.muted', null, 'For friends using this Nook: your plans and sessions then go to your own database.'),
+          el('div.row', null, url, key, el('button.btn.primary', { onclick: save }, 'Connect'))),
+    ];
+  }
+
   /** Sign in so Claude's day plan comes down and your sessions go up. */
   function syncSection() {
     const Cloud = window.Nook.Cloud;
@@ -131,7 +156,7 @@
       };
       email.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
       return [
-        el('p.muted', null, 'Sign in once and Claude\'s plan for your day appears in the Planner, ready to run block by block. Your sessions sync up so the plans learn from what you actually did.'),
+        el('p.muted', null, `Sign in once and ${aiName()}'s plan for your day appears in the Planner, ready to run block by block. Your sessions sync up so the plans learn from what you actually did.`),
         el('div.row', null, email, el('button.btn.primary', { onclick: send }, 'Email me a sign-in link')),
       ];
     }
@@ -140,6 +165,7 @@
       st.error ? el('p.muted.small', null, `Last sync problem: ${st.error}`) : null,
       toggleField('Start the next planned block by itself when a break ends', 'autopilotAutoStart'),
       window.Nook.ClaudeLink.savedLinks(),
+      window.Nook.AiBridge.card(),
       el('div.row', null,
         el('button.btn', { onclick: () => { Cloud.refreshPlan(); Cloud.flush(); toast('Syncing…'); } }, 'Sync now'),
         el('button.btn', { onclick: () => Cloud.signOut() }, 'Sign out')),
@@ -181,7 +207,7 @@
     if (!container) return;
     const s = Store.get().settings;
     mount(container,
-      el('h4.first', null, 'Sync & Claude\'s plan'), syncSection(),
+      el('h4.first', null, `Sync & ${aiName()}'s plan`), connectionSection(), syncSection(),
       el('h4', null, 'You'),
       el('label.setting', null, el('span', null, 'Your name'),
         el('input', { value: s.name, maxLength: 40, placeholder: 'for the greeting', onchange: (e) => Store.setSetting('name', e.target.value.trim()) })),

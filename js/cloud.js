@@ -8,12 +8,20 @@
 
   const { Store, dayKey } = window.Nook;
 
-  const SUPABASE_URL = 'https://mbtcizmhvxlesqueasny.supabase.co';
-  const SUPABASE_KEY = 'sb_publishable_D8e6SzgPHfEbDaTvSwCbyA_MZdqteBP'; // public by design; RLS guards the data
-  const OUTBOX_KEY = 'nook.outbox';
-  const SYNCED_KEY = 'nook.syncedSessions';
-  const PLAN_KEY = 'nook.plan';
-  const UPCOMING_KEY = 'nook.upcoming';
+  const DEFAULT_URL = 'https://mbtcizmhvxlesqueasny.supabase.co';
+  const DEFAULT_KEY = 'sb_publishable_D8e6SzgPHfEbDaTvSwCbyA_MZdqteBP'; // public by design; RLS guards the data
+  /* Someone else using this site can point Nook at their own Supabase project (Settings).
+     Each project gets its own storage keys, so two databases never mix. */
+  const CONNECTION_KEY = 'nook.connection';
+  const URL_RE = /^https:\/\/([a-z0-9]{10,40})\.supabase\.co$/;
+  const connection = readConnection();
+  const SUPABASE_URL = connection ? connection.url : DEFAULT_URL;
+  const SUPABASE_KEY = connection ? connection.key : DEFAULT_KEY;
+  const KEY_SUFFIX = connection ? `.${connection.url.match(URL_RE)[1]}` : '';
+  const OUTBOX_KEY = `nook.outbox${KEY_SUFFIX}`;
+  const SYNCED_KEY = `nook.syncedSessions${KEY_SUFFIX}`;
+  const PLAN_KEY = `nook.plan${KEY_SUFFIX}`;
+  const UPCOMING_KEY = `nook.upcoming${KEY_SUFFIX}`;
   const UPCOMING_MAX = 12;
   const SESSION_WINDOW_DAYS = 30; // older sessions aren't uploaded
   const RETRY_MS = 60 * 1000;
@@ -43,6 +51,46 @@
       localStorage.setItem(key, JSON.stringify(value));
     } catch (err) {
       console.error(`Nook: could not save ${key}`, err);
+    }
+  }
+
+  /* ---------- your own Supabase project ---------- */
+  function readConnection() {
+    const c = readJson(CONNECTION_KEY, null);
+    return c && URL_RE.test(c.url) && typeof c.key === 'string' ? c : null;
+  }
+
+  /** The role inside an older-style (JWT) key, or '' if it isn't one. */
+  function jwtRole(key) {
+    try { return JSON.parse(atob(key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).role || ''; } catch { return ''; }
+  }
+
+  /** Check and save a connection. The page must reload to use it. */
+  function connect(rawUrl, rawKey) {
+    const url = String(rawUrl || '').trim().toLowerCase().replace(/\/+$/, '');
+    const key = String(rawKey || '').trim();
+    if (!URL_RE.test(url)) return { error: 'The project URL looks like https://abcdefgh.supabase.co' };
+    if (/^sb_secret_/.test(key) || jwtRole(key) === 'service_role') {
+      return { error: 'That is the secret key. Never paste it anywhere. Use the publishable key.' };
+    }
+    if (!/^sb_publishable_\S+$/.test(key) && jwtRole(key) !== 'anon') return { error: 'The publishable key starts with sb_publishable_' };
+    if (url === DEFAULT_URL) return { error: 'That is Nook\'s built-in project. Use the URL of your own.' };
+    writeJson(CONNECTION_KEY, { url, key });
+    return { error: null };
+  }
+
+  /** Back to the built-in project. The page must reload to use it. */
+  const disconnect = () => localStorage.removeItem(CONNECTION_KEY);
+
+  /** One call to the copy/paste function that comes with gemini-kit/setup.sql. */
+  async function bridge(payload) {
+    if (!client || !user) return { error: 'Sign in first.' };
+    try {
+      const { data, error } = await client.rpc('nook_bridge', { p: payload });
+      return error ? { error: error.message || 'The server refused it.' } : { data, error: null };
+    } catch (err) {
+      console.warn('Nook: bridge call failed', err);
+      return { error: 'Could not reach the server.' };
     }
   }
 
@@ -269,6 +317,7 @@
   function status() {
     return {
       available: Boolean(client),
+      custom: Boolean(connection),
       signedIn: Boolean(user),
       email: user ? user.email : '',
       pending: readJson(OUTBOX_KEY, []).length,
@@ -283,7 +332,7 @@
       return;
     }
     client = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: 'nook.auth' },
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true, storageKey: `nook.auth${KEY_SUFFIX}` },
     });
     client.auth.onAuthStateChange((_event, session) => {
       const was = user;
@@ -315,6 +364,9 @@
     status,
     signIn,
     signOut,
+    connect,
+    disconnect,
+    bridge,
     refreshPlan,
     todaysBlocks,
     upcoming,
