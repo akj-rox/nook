@@ -15,6 +15,7 @@
     running: false,
     endsAt: 0,
     remainingMs: 0,
+    adjustMs: 0, // this round only: time added to (or, for an extra round, taken off) the set length
     runStartedAt: 0, // stopwatch only
     elapsedBefore: 0, // stopwatch only
     focusDone: 0,
@@ -42,6 +43,9 @@
     return Math.max(1, Number(minutes[mode]) || 1) * 60 * 1000;
   }
 
+  /** The current round's real length, including any minutes added along the way. */
+  const totalMs = () => durationMs(t.mode) + t.adjustMs;
+
   const emit = (kind, payload) => listeners[kind].forEach((fn) => fn(payload));
 
   function elapsedMs() {
@@ -49,12 +53,12 @@
       return t.elapsedBefore + (t.running ? Date.now() - t.runStartedAt : 0);
     }
     const remaining = t.running ? Math.max(0, t.endsAt - Date.now()) : t.remainingMs;
-    return durationMs(t.mode) - remaining;
+    return totalMs() - remaining;
   }
 
   function snapshot() {
     const stopwatch = isStopwatch() && t.mode === 'focus';
-    const total = stopwatch ? 0 : durationMs(t.mode);
+    const total = stopwatch ? 0 : totalMs();
     const elapsed = elapsedMs();
     return {
       style: style(),
@@ -102,7 +106,7 @@
   }
 
   /* ---------- the round survives a refresh, a crash or a closed window ---------- */
-  const underway = () => t.running || Boolean(t.session) || (t.mode !== 'focus' && t.remainingMs < durationMs(t.mode));
+  const underway = () => t.running || Boolean(t.session) || (t.mode !== 'focus' && t.remainingMs < totalMs());
 
   function save(force) {
     if (!owner) return;
@@ -155,6 +159,7 @@
       running: goesOn,
       endsAt: saved.endsAt,
       runStartedAt: saved.runStartedAt,
+      adjustMs: saved.adjustMs || 0,
       focusDone: saved.focusDone || 0,
       session: saved.session,
       hiddenAt: 0,
@@ -177,6 +182,7 @@
     stopInterval();
     t.mode = mode;
     t.running = false;
+    t.adjustMs = 0;
     t.remainingMs = durationMs(mode);
     t.elapsedBefore = 0;
     t.session = null;
@@ -195,7 +201,7 @@
     t.running = true;
     if (isStopwatch() && t.mode === 'focus') t.runStartedAt = Date.now();
     else {
-      if (t.remainingMs <= 0) t.remainingMs = durationMs(t.mode);
+      if (t.remainingMs <= 0) t.remainingMs = totalMs();
       t.endsAt = Date.now() + t.remainingMs;
     }
     startTicking();
@@ -212,6 +218,31 @@
   }
 
   const toggle = () => (t.running ? pause() : start());
+
+  /** Make the focus round in progress longer. A stopwatch has no end to move. */
+  function addTime(minutes) {
+    if (t.mode !== 'focus' || !t.session || isStopwatch()) return false;
+    const ms = minutes * 60000;
+    t.adjustMs += ms;
+    if (t.running) t.endsAt += ms;
+    else t.remainingMs += ms;
+    save(true);
+    tick();
+    return true;
+  }
+
+  /** The clock ran out but the work goes on: a short extra round, straight away. */
+  function keepGoing(minutes) {
+    if (isStopwatch() || (t.mode === 'focus' && t.session)) return false;
+    clearRun('focus');
+    t.remainingMs = minutes * 60000;
+    t.adjustMs = t.remainingMs - durationMs('focus');
+    t.focusDone = Math.max(0, t.focusDone - 1); // it belongs to the round before, so it isn't a new one
+    start();
+    t.session.extra = true;
+    save(true);
+    return true;
+  }
 
   /** When the round really ended: the laptop may have slept past the end of it. */
   function endedAt() {
@@ -252,7 +283,7 @@
     const wasMode = t.mode;
     const elapsed = elapsedMs();
     const stopwatch = isStopwatch() && wasMode === 'focus';
-    const counts = completed || stopwatch || elapsed >= MIN_LOGGED_MS;
+    const counts = completed || stopwatch || Boolean(t.session && t.session.extra) || elapsed >= MIN_LOGGED_MS;
     const record = wasMode === 'focus' && t.session && counts && elapsed >= 60000
       ? buildRecord(elapsed, completed || stopwatch)
       : null;
@@ -301,6 +332,8 @@
     skip: () => finish(isStopwatch() && t.mode === 'focus'),
     /** The work is done before the clock is: log the round as finished and go on to the break. */
     complete: () => { if (t.mode === 'focus' && t.session) finish(true); },
+    addTime,
+    keepGoing,
     restore,
     reset: () => setMode(t.mode),
     setMode,

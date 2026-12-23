@@ -23,6 +23,7 @@
     refs.t.textContent = snap.stopwatch ? fmtClock(snap.elapsedMs + 999) : fmtClock(snap.remainingMs);
     refs.l.textContent = snap.mode === 'focus' ? (snap.running ? 'focusing' : 'paused') : 'break';
     refs.btn.textContent = snap.running ? 'Pause' : 'Start';
+    refs.more.hidden = !(snap.inSession && snap.mode === 'focus' && !snap.stopwatch);
     refs.bar.style.width = `${Math.min(1, snap.progress) * 100}%`;
     pipWin.document.body.classList.toggle('brk', snap.mode !== 'focus');
     const task = window.Nook.Tasks.active();
@@ -49,12 +50,14 @@
     d.head.appendChild(style);
     d.title = 'Nook timer';
     const mk = (tag, cls, text) => { const n = d.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; return n; };
-    refs = { bar: mk('div', 'bar'), task: mk('div', 'task'), t: mk('div', 't'), l: mk('div', 'l'), btn: mk('button', 'p', 'Start') };
+    refs = { bar: mk('div', 'bar'), task: mk('div', 'task'), t: mk('div', 't'), l: mk('div', 'l'), btn: mk('button', 'p', 'Start'), more: mk('button', '', '+10') };
+    refs.more.title = 'Add 10 minutes to this round';
+    refs.more.addEventListener('click', () => Timer.addTime(10));
     const skip = mk('button', '', 'Skip');
     refs.btn.addEventListener('click', () => Timer.toggle());
     skip.addEventListener('click', () => Timer.skip());
     const row = mk('div', 'row');
-    row.append(refs.btn, skip);
+    row.append(refs.btn, refs.more, skip);
     d.body.append(refs.bar, refs.task, refs.t, refs.l, row);
     pipWin.addEventListener('pagehide', () => { pipWin = null; refs = null; });
     render(Timer.snapshot());

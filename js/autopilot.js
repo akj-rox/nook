@@ -8,6 +8,8 @@
   const { Store, Timer, Cloud, el, mount, toast, fmtMinutes, dayKey, icon, aiName } = window.Nook;
   const CHECKIN_KEY = 'nook.checkin';
   const CHECKIN_HOURS = [1, 2, 3, 4, 5, 6];
+  const MORE_MIN = 10; // the +10m button
+  const MAX_BLOCK_MIN = 180; // the database refuses more
   const EVENING_HOUR = 18; // after this the check-in asks about tomorrow
 
   const blocks = () => [...Cloud.todaysBlocks()].sort((a, b) => a.position - b.position);
@@ -141,6 +143,43 @@
     if (unfinished) toast(`Noted. ${aiName()} will plan the rest of it.`);
   }
 
+  /** A block the clock just closed goes back on the timer. False if it can't (replanned, or a round is running). */
+  function reopen(id) {
+    const block = findBlock(id);
+    if (!block || !loadBlock(block)) return false;
+    Cloud.updateBlock(id, { status: 'active' });
+    return true;
+  }
+
+  /** Change how long a finished block took, in its logged round too, so the stats agree. */
+  function changeLogged(id, minutes) {
+    const block = findBlock(id);
+    if (!block) return;
+    const last = Store.get().sessions.filter((s) => s.blockId === id).pop();
+    const now = Date.now();
+    const record = last || { // finished by hand, or timed on another device
+      id: Store.uid(), startedAt: now - minutes * 60000, endedAt: now, minutes: 0, subjectId: block.subject, taskId: null, blockId: id,
+      style: 'pomodoro', completed: true, slips: 0, awayMin: 0, wilted: false, rating: null,
+    };
+    const changed = { ...record, minutes: Math.max(0, record.minutes + minutes) };
+    Cloud.updateBlock(id, { actual_min: Math.max(0, (block.actual_min || 0) + minutes) });
+    Store.update((s) => ({ ...s, sessions: last ? s.sessions.map((x) => (x.id === last.id ? changed : x)) : [...s.sessions, changed] }));
+  }
+
+  /** +10m: longer round if it is running, longer block if it hasn't started, more logged time if it is done. */
+  function addMinutes(block) {
+    if (block.status === 'done') {
+      changeLogged(block.id, MORE_MIN);
+      toast(`${MORE_MIN} more minutes logged for ${subjectName(block.subject)}.`, [{ label: 'Undo', run: () => changeLogged(block.id, -MORE_MIN) }]);
+      return;
+    }
+    const isCurrent = current() && current().id === block.id;
+    if (isCurrent && Timer.addTime(MORE_MIN)) { toast(`${MORE_MIN} minutes added to this round.`); return; }
+    const minutes = Math.min(MAX_BLOCK_MIN, block.minutes + MORE_MIN);
+    Cloud.updateBlock(block.id, { minutes });
+    if (isCurrent && !timerBusy() && !breakUnderway()) loadBlock({ ...block, minutes });
+  }
+
   /* ---------- following the timer ---------- */
   let markedActive = '';
   Timer.on('tick', (snap) => {
@@ -240,7 +279,11 @@
         b.status === 'done' ? el('button.linkish.ap-unfinished', {
           title: b.unfinished ? 'It is finished after all' : `Put the task back on ${aiName()}'s list`,
           onclick: () => setUnfinished(b.id, !b.unfinished),
-        }, b.unfinished ? 'not finished (undo)' : 'not finished?') : null),
+        }, b.unfinished ? 'not finished (undo)' : 'not finished?') : null,
+        b.status !== 'skipped' ? el('button.linkish.ap-more', {
+          title: b.status === 'done' ? `It took longer: log ${MORE_MIN} more minutes` : `Make this block ${MORE_MIN} minutes longer`,
+          onclick: () => addMinutes(b),
+        }, `+${MORE_MIN}m`) : null),
       b.reason ? el('div.ap-reason', null, b.reason) : null,
       isNext ? window.Nook.ClaudeLink.tools(b) : null),
     isOpen(b) ? el('div.ap-actions', null,
@@ -376,5 +419,5 @@
   const homeStartsBlock = () => Boolean(nextBlock()) && !breakUnderway()
     && !(timerBusy() && !current());
 
-  window.Nook.Autopilot = { current, nextBlock, blockFor, breakFor, loadBlock, startBlock, skipBlock, finishBlock, setUnfinished, nextExam, stepOff, homeStartsBlock, renderPlan, miniPlan, homeLine, focusLine };
+  window.Nook.Autopilot = { current, nextBlock, blockFor, breakFor, loadBlock, startBlock, skipBlock, finishBlock, setUnfinished, reopen, addMinutes, nextExam, stepOff, homeStartsBlock, renderPlan, miniPlan, homeLine, focusLine };
 })();

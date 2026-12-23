@@ -35,6 +35,7 @@
   }
 
   const PRESETS = [[25, 5, 'Classic'], [50, 10, 'Deep work'], [90, 20, 'Long haul']];
+  const MORE_MIN = 10;
   let refs = null;
   let laps = [];
 
@@ -115,6 +116,7 @@
       toggle: el('button.btn.primary.big', { onclick: () => { Timer.toggle(); restoreSoundsOnce(); } }, 'Start'),
       skip: el('button.icon-btn', { title: 'Skip / stop (S)', 'aria-label': 'Skip', onclick: () => Timer.skip() }, icon('skip')),
       reset: el('button.icon-btn', { title: 'Reset (R)', 'aria-label': 'Reset', onclick: () => Timer.reset() }, icon('reset')),
+      more: el('button.icon-btn.more', { title: `Add ${MORE_MIN} minutes to this round`, 'aria-label': `Add ${MORE_MIN} minutes`, hidden: true, onclick: () => Timer.addTime(MORE_MIN) }, `+${MORE_MIN}`),
       dots: el('div.round-dots'),
       slips: el('div.slips'),
       presets: el('div.presets'),
@@ -134,7 +136,7 @@
         svg('svg', { viewBox: '0 0 260 260', class: 'tring' }, svg('circle', { cx: 130, cy: 130, r: RING_R, class: 'tring-track' }), ringFill),
         refs.plantBox,
         el('div.time-wrap', null, refs.time, refs.label)),
-      el('div.controls', null, refs.reset, refs.toggle, refs.skip, refs.lap),
+      el('div.controls', null, refs.reset, refs.toggle, refs.more, refs.skip, refs.lap),
       refs.dots,
       refs.laps,
       refs.slips,
@@ -188,6 +190,7 @@
     refs.label.textContent = snap.mode === 'focus' ? (snap.running ? 'focusing' : snap.inSession ? 'paused' : 'ready') : labels[snap.mode].toLowerCase();
     refs.toggle.textContent = snap.running ? 'Pause' : snap.inSession || snap.progress > 0 ? 'Resume' : 'Start';
     refs.skip.title = snap.stopwatch ? 'Stop and log (S)' : 'Skip (S)';
+    refs.more.hidden = !(snap.inSession && snap.mode === 'focus' && !snap.stopwatch);
     refs.ringFill.setAttribute('stroke-dasharray', `${RING_C * Math.min(1, snap.progress)} ${RING_C}`);
     document.body.dataset.timerMode = snap.mode;
     mountIf(refs.plantBox, snap.mode === 'focus' ? `p|${Math.round(snap.progress * 100)}|${snap.wilted}|${snap.running}` : `b|${snap.style}`,
@@ -221,18 +224,26 @@
   const RATING = 'rating';
 
   /** Waits through the break (you may be in another window). The next round takes it away. */
-  function askRating(record, { askUnfinished = false } = {}) {
+  function askRating(record, { askUnfinished = false, canGoOn = false } = {}) {
     const rate = (rating) => Store.update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === record.id ? { ...x, rating } : x)) }));
     toast(`${record.minutes} min logged${record.slips ? ` · ${record.slips} slip${record.slips > 1 ? 's' : ''}` : ''}. How was that round?`, [
+      ...(canGoOn ? [{ label: `${MORE_MIN} more min`, run: () => goOn(record) }] : []),
       { label: 'Locked in', run: () => rate(3) },
       { label: 'Okay', run: () => rate(2) },
       { label: 'Scattered', run: () => rate(1) },
       ...(askUnfinished ? [{
         label: 'Task not finished',
-        run: () => { window.Nook.Autopilot.setUnfinished(record.blockId, true); askRating(record); },
+        run: () => { window.Nook.Autopilot.setUnfinished(record.blockId, true); askRating(record, { canGoOn }); },
       }] : []),
       { label: 'Skip', run: () => {} },
     ], { ms: Infinity, tag: RATING });
+  }
+
+  /** Not done yet: go straight back to the same work instead of the break. */
+  function goOn(record) {
+    if (record.blockId && window.Nook.Autopilot.reopen(record.blockId)) { Timer.keepGoing(MORE_MIN); return; }
+    if (!Timer.snapshot().inSession) Store.update((s) => ({ ...s, activeSubjectId: record.subjectId, activeTaskId: record.taskId }));
+    Timer.keepGoing(MORE_MIN);
   }
 
   Timer.on('tick', renderTick);
@@ -243,7 +254,7 @@
       Sounds.chime(Store.get().settings.chimeVolume);
       notify(mode === 'focus' ? 'Round done' : 'Break over', mode === 'focus' ? `Time for a ${next === 'long' ? 'long ' : ''}break.` : 'Back to it.');
     }
-    if (record) askRating(record, { askUnfinished: completed && Boolean(record.blockId) });
+    if (record) askRating(record, { askUnfinished: completed && Boolean(record.blockId), canGoOn: completed && record.style !== 'stopwatch' });
   });
   Timer.on('wilt', ({ awaySec }) => toast(`You were away ${awaySec}s — this round's plant wilted. Keep going; the time still counts.`));
 

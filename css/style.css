@@ -565,7 +565,8 @@ button.ap-mini-title:hover { color: var(--accent); }
 .ap-block.done .ap-title { text-decoration: line-through; }
 .ap-block.unfinished .ap-title { text-decoration: none; }
 .ap-block.bonus { border-style: dashed; }
-.ap-unfinished { font-size: inherit; padding: 0; }
+:is(.ap-unfinished, .ap-more) { font-size: inherit; padding: 0; }
+.icon-btn.more { font-size: 0.85rem; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ap-upcoming h4 { margin: 8px 0 4px; }
 .ap-upcoming ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ap-upcoming li { display: grid; grid-template-columns: 44px 1fr auto; gap: 8px; align-items: baseline; padding: 5px 10px; font-size: 0.82rem; border-left: 3px solid var(--c); border-radius: var(--r-sm); background: rgba(255, 255, 255, 0.04); }
