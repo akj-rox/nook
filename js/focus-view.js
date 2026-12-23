@@ -73,11 +73,33 @@
     const options = sub && sub.focusMin && !PRESETS.some(([f, b]) => f === sub.focusMin && b === sub.breakMin)
       ? [[sub.focusMin, sub.breakMin, sub.name], ...PRESETS]
       : PRESETS;
-    return options.map(([f, b, name]) => el('button.chip', {
-      className: `chip${s.timerStyle === 'pomodoro' && s.focusMin === f && s.shortMin === b ? ' on' : ''}`,
+    const isSet = (f, b) => s.timerStyle === 'pomodoro' && s.focusMin === f && s.shortMin === b;
+    const chips = (list) => list.map(([f, b, name]) => el('button.chip', {
+      className: `chip${isSet(f, b) ? ' on' : ''}`,
       title: `${name}: ${f} min focus, ${b} min break${sub ? ` (remembered for ${sub.name})` : ''}`,
       onclick: () => applyPreset(f, b),
     }, `${f}/${b}`));
+
+    // Today's plan has a block for this subject: offer its length first. It isn't saved as the subject's timer.
+    const { Autopilot } = window.Nook;
+    const block = plannedBlock();
+    if (!block) return chips(options);
+    const brk = Autopilot.breakFor(block);
+    const loaded = Autopilot.current();
+    return [el('button.chip', {
+      className: `chip${loaded && loaded.id === block.id && isSet(block.minutes, brk) ? ' on' : ''}`,
+      title: `From today's plan: ${block.title}, ${block.minutes} min focus, ${brk} min break`,
+      onclick: () => Autopilot.loadBlock(block),
+    }, `${block.minutes}/${brk} plan`), ...chips(options.filter(([f, b]) => f !== block.minutes || b !== brk))];
+  }
+
+  const plannedBlock = () => (window.Nook.Autopilot ? window.Nook.Autopilot.blockFor(Store.get().activeSubjectId) : null);
+
+  function renderPresets(snap) {
+    const { activeSubjectId, activeBlockId, settings: s } = Store.get();
+    const b = plannedBlock();
+    const plan = b ? `${b.id}|${b.minutes}|${b.break_min}|${b.title}|${b.id === activeBlockId}` : '';
+    mountIf(refs.presets, `${snap.inSession || snap.running}|${activeSubjectId}|${s.timerStyle}|${s.focusMin}|${s.shortMin}|${plan}`, () => presetRow(snap));
   }
 
   function build(container) {
@@ -123,6 +145,7 @@
 
   function renderContext() {
     if (!refs) return;
+    renderPresets(Timer.snapshot()); // the plan can arrive or change while the timer is idle
     // Don't redraw under someone typing (e.g. pasting a Project link into the plan line).
     if (refs.task.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
     const st = Store.get();
@@ -178,7 +201,7 @@
     if (!snap.inSession && laps.length) laps = [];
     refs.lap.hidden = !(snap.stopwatch && snap.running);
     mountIf(refs.laps, laps.join(','), () => laps.map((ms, i) => el('li', null, `Lap ${i + 1} · ${fmtClock(ms - (laps[i - 1] || 0) + 999)}`)));
-    mountIf(refs.presets, `${snap.inSession || snap.running}|${Store.get().activeSubjectId}|${s.timerStyle}|${s.focusMin}|${s.shortMin}`, () => presetRow(snap));
+    renderPresets(snap);
     document.body.classList.toggle('clearing', Boolean(s.clearMode && snap.running && snap.mode === 'focus'));
     refs.slips.textContent = snap.slips ? `${snap.slips} slip${snap.slips > 1 ? 's' : ''} this round${snap.wilted ? ' · plant wilted' : ''}` : '';
     document.title = snap.running || snap.inSession

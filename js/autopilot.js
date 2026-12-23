@@ -29,6 +29,15 @@
     return current() || open.find((b) => b.status === 'active') || open[0] || null;
   }
 
+  /** The open block for a subject: the loaded one if it matches, else the first in today's plan. */
+  function blockFor(subjectId) {
+    if (!Cloud.status().signedIn) return null;
+    const now = current();
+    return now && now.subject === subjectId ? now : blocks().find((b) => isOpen(b) && b.subject === subjectId) || null;
+  }
+
+  const breakFor = (block) => Math.max(1, block.break_min || Store.get().settings.shortMin);
+
   function progress() {
     const all = blocks();
     const core = all.filter((b) => !b.bonus);
@@ -68,7 +77,7 @@
       activeSubjectId: s.subjects.some((x) => x.id === block.subject) ? block.subject : s.activeSubjectId,
       // Remember the user's own timer once, so it comes back when the plan is over.
       timerBeforePlan: s.timerBeforePlan || pick(s.settings, TIMER_KEYS),
-      settings: { ...s.settings, timerStyle: 'pomodoro', focusMin: block.minutes, shortMin: Math.max(1, block.break_min || s.settings.shortMin) },
+      settings: { ...s.settings, timerStyle: 'pomodoro', focusMin: block.minutes, shortMin: breakFor(block) },
     }));
     Timer.setMode('focus');
     return true;
@@ -367,5 +376,5 @@
   const homeStartsBlock = () => Boolean(nextBlock()) && !breakUnderway()
     && !(timerBusy() && !current());
 
-  window.Nook.Autopilot = { current, nextBlock, startBlock, skipBlock, finishBlock, setUnfinished, nextExam, stepOff, homeStartsBlock, renderPlan, miniPlan, homeLine, focusLine };
+  window.Nook.Autopilot = { current, nextBlock, blockFor, breakFor, loadBlock, startBlock, skipBlock, finishBlock, setUnfinished, nextExam, stepOff, homeStartsBlock, renderPlan, miniPlan, homeLine, focusLine };
 })();
