@@ -105,7 +105,9 @@
 
   function build(container) {
     const ringFill = svg('circle', { cx: 130, cy: 130, r: RING_R, class: 'tring-fill', transform: 'rotate(-90 130 130)', 'stroke-dasharray': `0 ${RING_C}` });
+    const ring = svg('svg', { viewBox: '0 0 260 260', class: 'tring' }, svg('circle', { cx: 130, cy: 130, r: RING_R, class: 'tring-track' }), ringFill);
     refs = {
+      ring,
       modeTabs: el('div.segmented.mode-tabs'),
       subject: el('div.subject-pick'),
       task: el('div.now-task'),
@@ -133,7 +135,7 @@
       refs.modeTabs,
       refs.presets,
       el('div.timer-ring', null,
-        svg('svg', { viewBox: '0 0 260 260', class: 'tring' }, svg('circle', { cx: 130, cy: 130, r: RING_R, class: 'tring-track' }), ringFill),
+        ring,
         refs.plantBox,
         el('div.time-wrap', null, refs.time, refs.label)),
       el('div.controls', null, refs.reset, refs.toggle, refs.more, refs.skip, refs.lap),
@@ -194,7 +196,7 @@
     refs.skip.title = snap.stopwatch ? 'Stop and log (S)' : 'Skip (S)';
     refs.more.hidden = !(snap.inSession && snap.mode === 'focus' && !snap.stopwatch);
     refs.ringFill.setAttribute('stroke-dasharray', `${RING_C * Math.min(1, snap.progress)} ${RING_C}`);
-    refs.ringFill.style.visibility = snap.running && s.hideRing ? 'hidden' : '';
+    refs.ring.style.visibility = snap.running && s.hideRing ? 'hidden' : '';
     refs.plantBox.style.visibility = snap.running && snap.mode === 'focus' && s.hidePlant ? 'hidden' : '';
     document.body.dataset.timerMode = snap.mode;
     mountIf(refs.plantBox, snap.mode === 'focus' ? `p|${Math.round(snap.progress * 100)}|${snap.wilted}|${snap.running}` : `b|${snap.style}`,
