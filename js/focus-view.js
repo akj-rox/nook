@@ -187,11 +187,14 @@
         el('button', { className: snap.mode === m ? 'on' : '', onclick: () => Timer.setMode(m) }, labels[m]))
       : el('span.mode-name', null, labels[snap.mode])));
     refs.time.textContent = snap.stopwatch ? fmtClock(snap.elapsedMs + 999) : fmtClock(snap.remainingMs);
+    const hideTime = snap.running && s.hideTime;
+    refs.time.style.visibility = hideTime ? 'hidden' : ''; // keeps its space, so nothing jumps
     refs.label.textContent = snap.mode === 'focus' ? (snap.running ? 'focusing' : snap.inSession ? 'paused' : 'ready') : labels[snap.mode].toLowerCase();
     refs.toggle.textContent = snap.running ? 'Pause' : snap.inSession || snap.progress > 0 ? 'Resume' : 'Start';
     refs.skip.title = snap.stopwatch ? 'Stop and log (S)' : 'Skip (S)';
     refs.more.hidden = !(snap.inSession && snap.mode === 'focus' && !snap.stopwatch);
     refs.ringFill.setAttribute('stroke-dasharray', `${RING_C * Math.min(1, snap.progress)} ${RING_C}`);
+    refs.ringFill.style.visibility = snap.running && s.hideRing ? 'hidden' : '';
     document.body.dataset.timerMode = snap.mode;
     mountIf(refs.plantBox, snap.mode === 'focus' ? `p|${Math.round(snap.progress * 100)}|${snap.wilted}|${snap.running}` : `b|${snap.style}`,
       () => (snap.mode === 'focus'
@@ -208,7 +211,7 @@
     document.body.classList.toggle('clearing', Boolean(s.clearMode && snap.running && snap.mode === 'focus'));
     refs.slips.textContent = snap.slips ? `${snap.slips} slip${snap.slips > 1 ? 's' : ''} this round${snap.wilted ? ' · plant wilted' : ''}` : '';
     document.title = snap.running || snap.inSession
-      ? `${refs.time.textContent} · ${labels[snap.mode]} — Nook`
+      ? `${hideTime ? '' : `${refs.time.textContent} · `}${labels[snap.mode]} — Nook`
       : 'Nook';
   }
 

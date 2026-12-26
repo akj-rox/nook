@@ -21,6 +21,9 @@
   function render(snap) {
     if (!pipWin || !refs) return;
     refs.t.textContent = snap.stopwatch ? fmtClock(snap.elapsedMs + 999) : fmtClock(snap.remainingMs);
+    const s = Store.get().settings;
+    refs.t.style.visibility = snap.running && s.hideTime ? 'hidden' : '';
+    refs.bar.style.visibility = snap.running && s.hideRing ? 'hidden' : '';
     refs.l.textContent = snap.mode === 'focus' ? (snap.running ? 'focusing' : 'paused') : 'break';
     refs.btn.textContent = snap.running ? 'Pause' : 'Start';
     refs.more.hidden = !(snap.inSession && snap.mode === 'focus' && !snap.stopwatch);
