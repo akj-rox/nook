@@ -52,6 +52,7 @@
       el('div.grid2', null, fields[s.timerStyle]),
       toggleField('Hide the time while the timer runs', 'hideTime', 'The circle still shows your progress. Pause to see the time.'),
       toggleField('Hide the progress on the circle too', 'hideRing', 'The circle stays empty while the timer runs'),
+      toggleField('Hide the plant while the timer runs', 'hidePlant', 'The plant grows with the round, so it hints at the time. Pause to see it.'),
       toggleField('Start breaks automatically', 'autoStartBreaks'),
       toggleField('Start the next focus round automatically', 'autoStartFocus'),
     ];

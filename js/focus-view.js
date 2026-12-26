@@ -195,6 +195,7 @@
     refs.more.hidden = !(snap.inSession && snap.mode === 'focus' && !snap.stopwatch);
     refs.ringFill.setAttribute('stroke-dasharray', `${RING_C * Math.min(1, snap.progress)} ${RING_C}`);
     refs.ringFill.style.visibility = snap.running && s.hideRing ? 'hidden' : '';
+    refs.plantBox.style.visibility = snap.running && snap.mode === 'focus' && s.hidePlant ? 'hidden' : '';
     document.body.dataset.timerMode = snap.mode;
     mountIf(refs.plantBox, snap.mode === 'focus' ? `p|${Math.round(snap.progress * 100)}|${snap.wilted}|${snap.running}` : `b|${snap.style}`,
       () => (snap.mode === 'focus'

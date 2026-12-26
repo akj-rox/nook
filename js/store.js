@@ -64,6 +64,7 @@
       clearMode: true, // while a focus round runs, only the timer stays on screen
       hideTime: false, // no numbers while the timer runs; pausing shows them
       hideRing: false, // no progress on the circle while the timer runs
+      hidePlant: false, // no growing plant while a focus round runs
       pinTasks: false, // show today's tasks as a small widget on screen
       scene: 'v-rain-window', // the default scene for every mode
       sceneByMode: {}, // optional per-mode override: { home, focus, ambient }
