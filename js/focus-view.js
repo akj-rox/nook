@@ -1,9 +1,9 @@
-/* Nook — the Focus screen: subject + now task, the timer ring with a growing plant, controls,
+/* Nook — the Focus screen: subject + now task, the timer ring with the scene's plant, controls,
    and the quick "how was that round?" check-in afterwards. */
 (function () {
   'use strict';
 
-  const { Store, Timer, Sounds, el, svg, mount, fmtClock, toast, icon } = window.Nook;
+  const { Store, Timer, Sounds, Plants, el, svg, mount, fmtClock, toast, icon } = window.Nook;
   const RING_R = 118;
   const RING_C = 2 * Math.PI * RING_R;
 
@@ -13,26 +13,6 @@
     countdown: { focus: 'Countdown', short: 'Break', long: 'Break' },
     stopwatch: { focus: 'Stopwatch', short: 'Break', long: 'Break' },
   };
-
-  /** A little plant that grows with the round. It droops if the round wilts. */
-  function plant(progress, wilted, running) {
-    const p = Math.max(0.04, Math.min(1, progress));
-    const stemTop = 150 - 95 * p;
-    const leaf = (y, side, show, size) => (show
-      ? svg('path', {
-        d: `M100 ${y} q ${side * 26 * size} ${-14 * size} ${side * 42 * size} ${-2 * size} q ${side * -16 * size} ${14 * size} ${side * -42 * size} ${2 * size}`,
-        class: 'leaf',
-      })
-      : null);
-    return svg('svg', { viewBox: '0 0 200 170', class: `plant-svg${wilted ? ' wilted' : ''}${running ? ' sway' : ''}` },
-      svg('ellipse', { cx: 100, cy: 156, rx: 44, ry: 8, class: 'soil' }),
-      svg('path', { d: `M100 152 C 98 ${(152 + stemTop) / 2} 102 ${(152 + stemTop) / 2} 100 ${stemTop}`, class: 'stem' }),
-      leaf(130, -1, p > 0.15, 0.7),
-      leaf(115, 1, p > 0.3, 0.8),
-      leaf(98, -1, p > 0.5, 0.9),
-      leaf(80, 1, p > 0.7, 1),
-      p >= 0.98 ? svg('circle', { cx: 100, cy: stemTop - 6, r: 9, class: 'bloom' }) : null);
-  }
 
   const PRESETS = [[25, 5, 'Classic'], [50, 10, 'Deep work'], [90, 20, 'Long haul']];
   const MORE_MIN = 10;
@@ -149,6 +129,7 @@
 
   function renderContext() {
     if (!refs) return;
+    renderPlant(Timer.snapshot()); // the scene can change while the timer is idle
     renderPresets(Timer.snapshot()); // the plan can arrive or change while the timer is idle
     // Don't redraw under someone typing (e.g. pasting a Project link into the plan line).
     if (refs.task.contains(document.activeElement) && document.activeElement.tagName === 'INPUT') return;
@@ -179,6 +160,14 @@
     mount(node, build());
   }
 
+  /** The plant that suits the scene behind the timer; on a break, an icon. */
+  function renderPlant(snap) {
+    const scene = Store.sceneFor('focus');
+    const focus = snap.mode === 'focus';
+    mountIf(refs.plantBox, focus ? `p|${scene}|${Math.round(snap.progress * 100)}|${snap.wilted}|${snap.running}` : `b|${snap.style}`,
+      () => (focus ? Plants.draw(scene, snap) : el('div.break-icon', null, icon(snap.style === 'animedoro' ? 'tv' : 'coffee'))));
+  }
+
   function renderTick(snap) {
     if (!refs) return;
     const s = Store.get().settings;
@@ -199,10 +188,7 @@
     refs.ring.style.visibility = snap.running && s.hideRing ? 'hidden' : '';
     refs.plantBox.style.visibility = snap.running && snap.mode === 'focus' && s.hidePlant ? 'hidden' : '';
     document.body.dataset.timerMode = snap.mode;
-    mountIf(refs.plantBox, snap.mode === 'focus' ? `p|${Math.round(snap.progress * 100)}|${snap.wilted}|${snap.running}` : `b|${snap.style}`,
-      () => (snap.mode === 'focus'
-        ? plant(snap.progress, snap.wilted, snap.running)
-        : el('div.break-icon', null, icon(snap.style === 'animedoro' ? 'tv' : 'coffee'))));
+    renderPlant(snap);
     const cycle = s.cyclesBeforeLong;
     mountIf(refs.dots, `${snap.style}|${cycle}|${snap.focusDone}`, () => (snap.style === 'pomodoro'
       ? Array.from({ length: cycle }, (_, i) => el('span', { className: i < snap.focusDone % cycle ? 'on' : '' }))

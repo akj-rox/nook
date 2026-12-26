@@ -184,18 +184,25 @@ a.chip { color: inherit; text-decoration: none; }
 .tring-fill { fill: none; stroke: var(--accent); stroke-width: 6; stroke-linecap: round; transition: stroke-dasharray 300ms linear; filter: drop-shadow(0 0 8px rgba(255, 197, 138, 0.55)); }
 body[data-timer-mode='short'] .tring-fill,
 body[data-timer-mode='long'] .tring-fill { stroke: var(--good); filter: drop-shadow(0 0 8px rgba(155, 231, 176, 0.5)); }
-.plant-box { position: absolute; left: 50%; top: 14%; width: 38%; transform: translateX(-50%); }
+.plant-box { position: absolute; left: 50%; top: 11%; width: 48%; transform: translateX(-50%); }
 .plant-svg { width: 100%; overflow: visible; }
-.plant-svg .soil { fill: rgba(80, 52, 40, 0.75); }
-.plant-svg .stem { fill: none; stroke: #8fd9a0; stroke-width: 4; stroke-linecap: round; transition: d 600ms var(--ease); }
-.plant-svg .leaf { fill: #8fd9a0; opacity: 0.95; transform-origin: 100px 150px; animation: leaf-in 600ms var(--ease); }
-.plant-svg .bloom { fill: #ffb3c7; filter: drop-shadow(0 0 6px rgba(255, 179, 199, 0.8)); }
-.plant-svg.sway { animation: sway 5s ease-in-out infinite; transform-origin: 50% 92%; }
-.plant-svg.wilted .stem { stroke: #a08a6a; }
-.plant-svg.wilted .leaf { fill: #a08a6a; }
-.plant-svg.wilted { transform: rotate(8deg); transform-origin: 50% 92%; animation: none; }
+.plant-svg.sway { animation: sway 5s ease-in-out var(--phase, 0s) infinite; transform-origin: 50% 92%; }
+.plant-svg.wilted { transform: rotate(8deg); transform-origin: 50% 92%; animation: none; filter: grayscale(0.55) sepia(0.45) brightness(0.72); }
+/* Small touches inside the scene plants (js/plants.js). They only move while a round runs. */
+.plant-svg :is(.pl-twinkle, .pl-pulse, .pl-rise, .pl-fall, .pl-drip) { transform-box: fill-box; transform-origin: center; animation: 4s ease-in-out calc(var(--phase, 0s) + var(--d, 0s)) infinite paused; }
+.plant-svg.sway :is(.pl-twinkle, .pl-pulse, .pl-rise, .pl-fall, .pl-drip) { animation-play-state: running; }
+.plant-svg .pl-twinkle { animation-name: pl-twinkle; }
+.plant-svg .pl-pulse { animation-name: pl-pulse; }
+.plant-svg .pl-rise { animation-name: pl-rise; }
+.plant-svg .pl-fall { animation-name: pl-fall; animation-duration: 10s; animation-timing-function: linear; }
+.plant-svg .pl-drip { animation-name: pl-drip; animation-timing-function: ease-in; }
+.plant-svg.wilted :is(.pl-twinkle, .pl-pulse, .pl-rise, .pl-fall, .pl-drip) { animation: none; }
+@keyframes pl-twinkle { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.35; transform: scale(0.7); } }
+@keyframes pl-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.7; } }
+@keyframes pl-rise { 0% { opacity: 0; transform: translateY(14px); } 30% { opacity: 1; } 100% { opacity: 0; transform: translateY(-22px); } }
+@keyframes pl-fall { 0% { opacity: 0; transform: translate(0, -10px) rotate(0); } 15%, 75% { opacity: 0.95; } 100% { opacity: 0; transform: translate(-12px, 60px) rotate(200deg); } }
+@keyframes pl-drip { 0%, 40% { opacity: 1; transform: translateY(0); } 85%, 100% { opacity: 0; transform: translateY(26px); } }
 @keyframes sway { 0%, 100% { transform: rotate(-1.5deg); } 50% { transform: rotate(1.5deg); } }
-@keyframes leaf-in { from { opacity: 0; } to { opacity: 0.95; } }
 .break-icon { text-align: center; margin-top: 18%; color: var(--good); }
 .break-icon .icon { width: 56px; height: 56px; stroke-width: 1.4; filter: drop-shadow(0 0 10px rgba(155, 231, 176, 0.4)); }
 .time-wrap { position: absolute; left: 0; right: 0; bottom: 17%; }
