@@ -136,6 +136,12 @@
     loadNext('Done. Up next: ');
   }
 
+  /** Ticked by mistake: the block is open again. Minutes already logged stay on it. */
+  function undoDone(block) {
+    // 'active' if work was done on it, so a new plan for today doesn't replace it.
+    Cloud.updateBlock(block.id, { status: block.actual_min ? 'active' : 'planned', unfinished: false });
+  }
+
   /** The round is over but the task isn't: the time counts and the task goes back on Claude's list. */
   function setUnfinished(id, unfinished) {
     if (!findBlock(id)) return;
@@ -255,10 +261,16 @@
   }
 
   /* ---------- the plan, as a list ---------- */
-  function statusMark(b, isCurrent) {
-    if (b.status === 'done') return el('span.ap-mark.done', { title: 'Done' }, icon('check'));
-    if (b.status === 'skipped') return el('span.ap-mark.skipped', { title: 'Skipped' }, '–');
-    return el('span.ap-mark', { className: `ap-mark${isCurrent ? ' now' : ''}` }, String(b.position));
+  /** The circle in front of a block: tap to mark it done, tap again to undo. */
+  function doneMark(b, cls) {
+    if (b.status === 'skipped') return el(`span.${cls}.skipped`, { title: 'Skipped' }, '–');
+    const done = b.status === 'done';
+    return el('button', {
+      className: `${cls} ap-tick${done ? ' done' : ''}`,
+      title: done ? 'Done. Click to undo' : 'Mark as done',
+      'aria-label': done ? `Mark ${b.title} as not done` : `Mark ${b.title} as done`,
+      onclick: () => (done ? undoDone(b) : finishBlock(b)),
+    }, icon('check'));
   }
 
   function blockRow(b, next) {
@@ -269,7 +281,7 @@
       className: `ap-block ${b.status}${b.unfinished ? ' unfinished' : ''}${isNext ? ' next' : ''}${b.bonus ? ' bonus' : ''}`,
       style: { '--c': subjectColor(b.subject) },
     },
-    statusMark(b, isNext),
+    doneMark(b, 'ap-mark'),
     el('div.ap-body', null,
       el('div.ap-title', null, b.title),
       el('div.ap-meta', null,
@@ -290,7 +302,6 @@
       running ? el('span.badge.live', null, 'running')
         : el('button.btn.small', { className: `btn small${isNext ? ' primary' : ''}`, onclick: () => startBlock(b) },
           isCurrent && Timer.snapshot().inSession ? 'Resume' : 'Start'),
-      el('button.icon-btn.tiny', { title: 'Mark as done', 'aria-label': `Mark ${b.title} as done`, onclick: () => finishBlock(b) }, icon('check')),
       el('button.icon-btn.tiny', { title: 'Skip this block', 'aria-label': `Skip ${b.title}`, onclick: () => skipBlock(b) }, icon('skip'))) : null);
   }
 
@@ -359,13 +370,12 @@
       el('div.mini-head', null, el('strong', null, 'Today\'s plan'), el('span.muted', null, `${p.coreDone}/${p.coreTotal} done`)),
       el('ol.ap-mini-list', null, all.map((b) => {
         const isNow = (now && now.id === b.id) || (!now && next && next.id === b.id);
-        const mark = b.status === 'done' ? icon('check') : b.status === 'skipped' ? '–' : String(b.position);
         return el('li', {
           className: `ap-mini-item ${b.status}${isNow ? ' now' : ''}${b.bonus ? ' bonus' : ''}`,
           style: { '--c': subjectColor(b.subject) },
           title: `${subjectName(b.subject)} · ${b.title}${b.reason ? `\n${b.reason}` : ''}`,
         },
-        el('span.ap-mini-mark', null, mark),
+        doneMark(b, 'ap-mini-mark'),
         isOpen(b) && !isNow
           ? el('button.linkish.ap-mini-title', { onclick: () => startBlock(b), title: `Start: ${b.title}` }, b.title)
           : el('span.ap-mini-title', null, b.title),
