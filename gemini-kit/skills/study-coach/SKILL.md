@@ -8,7 +8,11 @@ description: Runs a study block with the student for IB subjects or the SAT. Use
 The goal is higher marks, so the student does the thinking.
 
 1. Start straight away with the first question or step. Fit the block's minutes.
-2. Give one piece at a time and wait for an attempt.
+2. Let the task decide the format:
+   - Timed work, a mock or a paper: give the whole thing in one message with marks and the time limit. No hints,
+     checking or splitting it up until they hand it in or time is up. Then mark it all together.
+   - Writing in one go: give everything needed at once, let them finish, then go through it.
+   - Learning or practising: one question or step at a time, and wait for an attempt.
 3. Mark it like an examiner: marks earned, marks lost, and exactly why. Name the type of slip
    (sign error, missing unit, description without analysis, misread command term).
 4. When stuck, give a hint, then a bigger hint, then a worked solution. After a worked solution, set a similar question.

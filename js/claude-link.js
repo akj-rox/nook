@@ -21,16 +21,39 @@
 
   const onBreak = () => Timer.snapshot().mode !== 'focus';
 
+  /* A timed task or a mock is sat like the exam: all of it at once, no help until it's handed in.
+     Words like "redo" or "mark" mean the mock is already done and this block works on it afterwards. */
+  const TIMED = /\b(timed|mini-?mock|(practice|past) paper|exam conditions)\b/i;
+  const SAT = /\bmock\b|: test\b/i;
+  const AFTERWARDS = /\b(mark the|review|redo|fix|correct|mistakes|go over|lost)\b/i;
+  const isTimed = (title) => TIMED.test(title) || (SAT.test(title) && !AFTERWARDS.test(title));
+
+  const HOW_TIMED = [
+    'Run the timed part like the real exam. This beats any "one question at a time" rule in your instructions:',
+    '- Give me everything for it in one message: the full text or questions, the marks and the time limit. Then leave me to it.',
+    '- No hints, no checking and no splitting it up while I work. Wait until I send my finished answer or say time is up.',
+    '- Then mark all of it together like an examiner: marks earned, marks lost and why, and what to fix first.',
+    '- If the task has other steps before or after the timed part, do them in the order written.',
+  ];
+  const HOW_NORMAL = [
+    'Run this block with me. The task decides how, so follow it as written:',
+    '- Learning something or practising questions: one step or question at a time. Check each answer and point out my mistakes.',
+    '- Writing or finishing something in one go: give me all I need at once, let me finish, then go through it.',
+    '- Marking or reviewing old work: ask me for that work first.',
+  ];
+
   /** The message pasted into the Project at the start of a block. */
   function promptFor(block) {
+    const timed = isTimed(block.title);
+    const ready = timed ? 'Get it ready now, but don\'t show it until I say "start".' : 'Get the start ready now so I can begin as soon as I\'m back.';
     return [
       `Nook block · ${block.minutes} min · ${subjectName(block.subject)}`,
       `Task: ${block.title}`,
       block.reason ? `Why: ${block.reason}` : null,
       '',
-      onBreak() ? 'I\'m on a break and this block is next. Get the first piece ready now so I can start as soon as I\'m back.' : null,
-      'Run this block with me: give me the work one piece at a time, check each answer and point out my mistakes. '
-        + 'Keep it to what fits in the time. When I say "wrap up", '
+      onBreak() ? `I'm on a break and this block is next. ${ready}` : null,
+      ...(timed ? HOW_TIMED : HOW_NORMAL),
+      'Keep it to what fits in the time. When I say "wrap up", '
         + (ai() === HOMES.gemini ? 'give me the Nook log as a JSON code block I can paste into Nook.' : 'log it to Nook.'),
     ].filter((line) => line !== null).join('\n');
   }
