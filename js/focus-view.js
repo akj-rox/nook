@@ -83,6 +83,12 @@
     mountIf(refs.presets, `${snap.inSession || snap.running}|${activeSubjectId}|${s.timerStyle}|${s.focusMin}|${s.shortMin}|${plan}`, () => presetRow(snap));
   }
 
+  function toggleLaptop() {
+    const on = !Timer.onLaptop();
+    Timer.setOnLaptop(on);
+    toast(on ? 'Studying on laptop: leaving this tab won\'t count as a slip today.' : 'Leaving this tab counts as a slip again.');
+  }
+
   function build(container) {
     const ringFill = svg('circle', { cx: 130, cy: 130, r: RING_R, class: 'tring-fill', transform: 'rotate(-90 130 130)', 'stroke-dasharray': `0 ${RING_C}` });
     const ring = svg('svg', { viewBox: '0 0 260 260', class: 'tring' }, svg('circle', { cx: 130, cy: 130, r: RING_R, class: 'tring-track' }), ringFill);
@@ -105,7 +111,12 @@
       lap: el('button.icon-btn', { title: 'Lap', hidden: true, onclick: () => { laps = [...laps, Timer.snapshot().elapsedMs]; renderTick(Timer.snapshot()); } }, icon('lap')),
       laps: el('ol.laps'),
     };
+    refs.laptop = el('button.chip', {
+      title: 'Your work is on this laptop: leaving this tab won\'t count as a slip, for the rest of today',
+      onclick: toggleLaptop,
+    }, icon('laptop'), 'On laptop');
     const tools = el('div.focus-tools', null,
+      refs.laptop,
       el('button.chip', { title: 'Floating timer that stays on top of other windows (P)', onclick: () => window.Nook.Pip.open() }, icon('float'), 'Float'),
       el('button.chip', { title: 'Pin today\'s tasks to the screen', onclick: () => Store.setSetting('pinTasks', !Store.get().settings.pinTasks) }, icon('pin'), 'Tasks'),
       el('button.chip', { title: 'Clear mode: hide everything but the timer while it runs (C)', onclick: () => Store.setSetting('clearMode', !Store.get().settings.clearMode) }, icon('clear'), 'Clear'));
@@ -198,6 +209,9 @@
     mountIf(refs.laps, laps.join(','), () => laps.map((ms, i) => el('li', null, `Lap ${i + 1} · ${fmtClock(ms - (laps[i - 1] || 0) + 999)}`)));
     renderPresets(snap);
     document.body.classList.toggle('clearing', Boolean(s.clearMode && snap.running && snap.mode === 'focus'));
+    const laptop = Timer.onLaptop();
+    refs.laptop.classList.toggle('on', laptop);
+    refs.laptop.setAttribute('aria-pressed', String(laptop));
     refs.slips.textContent = snap.slips ? `${snap.slips} slip${snap.slips > 1 ? 's' : ''} this round${snap.wilted ? ' · plant wilted' : ''}` : '';
     document.title = snap.running || snap.inSession
       ? `${hideTime ? '' : `${refs.time.textContent} · `}${labels[snap.mode]} — Nook`
@@ -215,11 +229,19 @@
 
   const RATING = 'rating';
 
+  /** The "slips" were the work itself, in another tab or app: take them off the logged round. */
+  function clearSlips(record) {
+    const clean = { slips: 0, awayMin: 0, wilted: false };
+    Store.update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === record.id ? { ...x, ...clean } : x)) }));
+    return { ...record, ...clean };
+  }
+
   /** Waits through the break (you may be in another window). The next round takes it away. */
   function askRating(record, { askUnfinished = false, canGoOn = false } = {}) {
     const rate = (rating) => Store.update((s) => ({ ...s, sessions: s.sessions.map((x) => (x.id === record.id ? { ...x, rating } : x)) }));
     toast(`${record.minutes} min logged${record.slips ? ` · ${record.slips} slip${record.slips > 1 ? 's' : ''}` : ''}. How was that round?`, [
       ...(canGoOn ? [{ label: `${MORE_MIN} more min`, run: () => goOn(record) }] : []),
+      ...(record.slips ? [{ label: 'I was studying', run: () => askRating(clearSlips(record), { askUnfinished, canGoOn }) }] : []),
       { label: 'Locked in', run: () => rate(3) },
       { label: 'Okay', run: () => rate(2) },
       { label: 'Scattered', run: () => rate(1) },

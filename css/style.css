@@ -444,8 +444,13 @@ body.clearing[data-view='focus'].awake :is(.top, .dock, .subject-pick, .now-task
 .focus-tools:hover { opacity: 1; }
 .focus-tools .chip { border-color: transparent; background: transparent; padding: 6px 11px; }
 .focus-tools .chip:hover { background: rgba(255, 255, 255, 0.12); }
+.focus-tools .chip.on { background: var(--ink); }
+/* Not enough room beside the dock on a laptop screen: stack them */
+@media (max-width: 1480px) {
+  .focus-tools { flex-direction: column; align-items: stretch; border-radius: 22px; }
+}
 @media (max-width: 1100px) {
-  .focus-tools { position: static; margin-top: 16px; }
+  .focus-tools { position: static; flex-direction: row; border-radius: 999px; margin-top: 16px; }
 }
 .laps { list-style: none; margin: 10px 0 0; padding: 0; color: var(--ink-soft); font-size: 0.85rem; font-variant-numeric: tabular-nums; display: flex; flex-wrap: wrap; gap: 4px 14px; justify-content: center; max-width: 28rem; }
 .small-seg button { padding: 5px 12px; font-size: 0.84rem; }

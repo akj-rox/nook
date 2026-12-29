@@ -57,6 +57,7 @@
       autopilotAutoStart: false, // start the next planned block by itself when a break ends
       strictMode: false,
       strictGraceSec: 15,
+      laptopDay: '', // the day "On laptop" was switched on; it lapses by itself the next day
       dailyGoalMin: 120,
       chimeVolume: 0.5,
       clock24: false,

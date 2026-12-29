@@ -60,7 +60,7 @@
 
   function guardSection() {
     return [
-      el('p.muted', null, 'Leaving this tab during a focus round counts as a slip. In strict mode, staying away longer than the grace time wilts that round\'s plant.'),
+      el('p.muted', null, 'Leaving this tab during a focus round counts as a slip, unless "On laptop" is on (Focus screen, bottom right). In strict mode, staying away longer than the grace time wilts that round\'s plant.'),
       toggleField('Strict mode', 'strictMode'),
       numberField('Grace time (seconds)', 'strictGraceSec', 5, 300),
       el('button.btn', { onclick: askNotifications }, 'Allow desktop notifications'),

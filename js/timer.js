@@ -300,11 +300,23 @@
     else tick();
   }
 
+  /** Studying on this laptop today: the work is in other tabs and apps, so leaving Nook is not a slip. */
+  const onLaptop = () => Store.get().settings.laptopDay === window.Nook.dayKey(new Date());
+
+  /** Turning it on mid-round also clears this round's slips: they were the work. */
+  function setOnLaptop(on) {
+    Store.setSetting('laptopDay', on ? window.Nook.dayKey(new Date()) : '');
+    t.hiddenAt = 0;
+    if (on && t.session) t.session = { ...t.session, slips: 0, awayMs: 0, wilted: false };
+    save(true);
+    tick();
+  }
+
   /* Focus guard: leaving the tab during a focus round counts as a slip. */
   document.addEventListener('visibilitychange', () => {
     if (!t.running || t.mode !== 'focus' || !t.session) return;
-    // With the floating timer open you are working in another window on purpose; don't count it.
-    if (window.Nook.Pip && window.Nook.Pip.isOpen()) { t.hiddenAt = 0; return; }
+    // Studying on the laptop, or with the floating timer open, you are in another window on purpose; don't count it.
+    if (onLaptop() || (window.Nook.Pip && window.Nook.Pip.isOpen())) { t.hiddenAt = 0; return; }
     if (document.hidden) {
       t.hiddenAt = Date.now();
       return;
@@ -335,6 +347,8 @@
     addTime,
     keepGoing,
     restore,
+    onLaptop,
+    setOnLaptop,
     reset: () => setMode(t.mode),
     setMode,
     snapshot,
