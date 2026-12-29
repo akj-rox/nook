@@ -42,19 +42,28 @@
     '- Marking or reviewing old work: ask me for that work first.',
   ];
 
-  /** The message pasted into the Project at the start of a block. */
+  /** The message pasted into the Project at the start of a block. Whoever planned the day wrote it (block.prompt);
+      the general instructions below are only for a block that came without one. */
   function promptFor(block) {
     const timed = isTimed(block.title);
     const ready = timed ? 'Get it ready now, but don\'t show it until I say "start".' : 'Get the start ready now so I can begin as soon as I\'m back.';
+    const wrapUp = `When I say "wrap up", ${ai() === HOMES.gemini ? 'give me the Nook log as a JSON code block I can paste into Nook.' : 'log it to Nook.'}`;
+    const breakLine = onBreak() ? `I'm on a break and this block is next. ${ready}` : null;
+    if (block.prompt) {
+      return [
+        `Nook block · ${block.minutes} min · ${subjectName(block.subject)}`,
+        ...(breakLine ? [breakLine] : []),
+        '', block.prompt, '', wrapUp,
+      ].join('\n');
+    }
     return [
       `Nook block · ${block.minutes} min · ${subjectName(block.subject)}`,
       `Task: ${block.title}`,
       block.reason ? `Why: ${block.reason}` : null,
       '',
-      onBreak() ? `I'm on a break and this block is next. ${ready}` : null,
+      breakLine,
       ...(timed ? HOW_TIMED : HOW_NORMAL),
-      'Keep it to what fits in the time. When I say "wrap up", '
-        + (ai() === HOMES.gemini ? 'give me the Nook log as a JSON code block I can paste into Nook.' : 'log it to Nook.'),
+      `Keep it to what fits in the time. ${wrapUp}`,
     ].filter((line) => line !== null).join('\n');
   }
 

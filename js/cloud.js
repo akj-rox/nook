@@ -252,7 +252,7 @@
     // Changes waiting at the start may be uploaded while the fetch runs; overlay them either way.
     const pendingBefore = readJson(OUTBOX_KEY, []).filter((x) => x.kind === 'block');
     const { data, error } = await client.from('plan_blocks')
-      .select('id, plan_date, position, subject, task_id, title, minutes, break_min, reason, bonus, status, actual_min, rating, unfinished')
+      .select('*') // not a list of columns: a database set up from an older gemini-kit has no "prompt" yet
       .eq('plan_date', date)
       .order('position');
     if (error) {
