@@ -250,6 +250,7 @@
     Timer.restore().then((how) => {
       if (how === 'running') N.toast('Your round kept going.');
       if (how === 'paused') N.toast('Your round is paused where you left it. Press Resume to go on.');
+      N.Autopilot.followPlan();
     });
 
     applyLook();

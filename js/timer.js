@@ -9,6 +9,7 @@
   const SAVE_KEY = 'nook.timer';
   const SAVE_EVERY_MS = 5000;
   const MAX_GAP_MS = 10 * 60 * 1000; // Nook closed for longer than this: the round waits, paused, instead of running on
+  const OLD_PAUSE_MS = 3 * 60 * 60 * 1000; // a round from an earlier day, paused for this long, is over
 
   const t = {
     mode: 'focus', // focus | short | long
@@ -21,6 +22,7 @@
     focusDone: 0,
     session: null, // { startedAt, slips, awayMs, wilted }
     hiddenAt: 0,
+    pausedAt: 0,
   };
   const listeners = { tick: new Set(), end: new Set(), wilt: new Set() };
   let intervalId = 0;
@@ -163,6 +165,7 @@
       focusDone: saved.focusDone || 0,
       session: saved.session,
       hiddenAt: 0,
+      pausedAt: saved.running ? saved.lastSeen : saved.pausedAt || 0,
       // Time with Nook closed for long doesn't count: stop the clock when it was last seen.
       remainingMs: saved.running && !goesOn ? Math.max(0, saved.endsAt - saved.lastSeen) : saved.remainingMs,
       elapsedBefore: saved.elapsedBefore + (saved.running && !goesOn && isStopwatch() ? saved.lastSeen - saved.runStartedAt : 0),
@@ -213,6 +216,7 @@
     if (isStopwatch() && t.mode === 'focus') t.elapsedBefore += Date.now() - t.runStartedAt;
     else t.remainingMs = Math.max(0, t.endsAt - Date.now());
     t.running = false;
+    t.pausedAt = Date.now();
     stopInterval();
     tick();
   }
@@ -300,6 +304,17 @@
     else tick();
   }
 
+  /** A round left paused overnight: log what was done, so it doesn't hold up today's plan. */
+  function closeOld() {
+    if (t.mode !== 'focus' || !t.session || t.running) return false;
+    const stoppedAt = t.pausedAt || t.session.startedAt + elapsedMs();
+    const startedToday = new Date(t.session.startedAt).toDateString() === new Date().toDateString();
+    if (startedToday || Date.now() - stoppedAt < OLD_PAUSE_MS) return false;
+    t.session = { ...t.session, endedAt: stoppedAt };
+    finish(false);
+    return true;
+  }
+
   /** Studying on this laptop today: the work is in other tabs and apps, so leaving Nook is not a slip. */
   const onLaptop = () => Store.get().settings.laptopDay === window.Nook.dayKey(new Date());
 
@@ -347,6 +362,9 @@
     addTime,
     keepGoing,
     restore,
+    closeOld,
+    /** True once this window has the timer (false while starting up, or if another window has it). */
+    owns: () => owner,
     onLaptop,
     setOnLaptop,
     reset: () => setMode(t.mode),

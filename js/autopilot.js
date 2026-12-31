@@ -114,6 +114,17 @@
     return next;
   }
 
+  /** The loaded block is gone from the plan (a new day, or a replan): load what's next instead,
+      so the subject on screen isn't yesterday's. Never touches a round or break under way. */
+  function followPlan() {
+    if (!Timer.owns() || !Cloud.status().signedIn || !blocks().length) return;
+    Timer.closeOld();
+    const { activeBlockId } = Store.get();
+    if (!activeBlockId || findBlock(activeBlockId) || timerBusy() || breakUnderway()) return;
+    loadNext('Up next: ');
+  }
+  Cloud.on(followPlan);
+
   function skipBlock(block) {
     const isCurrent = current() && current().id === block.id;
     // Stop the round first so the minutes already done are added to this block.
@@ -429,5 +440,5 @@
   const homeStartsBlock = () => Boolean(nextBlock()) && !breakUnderway()
     && !(timerBusy() && !current());
 
-  window.Nook.Autopilot = { current, nextBlock, blockFor, breakFor, loadBlock, startBlock, skipBlock, finishBlock, setUnfinished, reopen, addMinutes, nextExam, stepOff, homeStartsBlock, renderPlan, miniPlan, homeLine, focusLine };
+  window.Nook.Autopilot = { current, nextBlock, blockFor, breakFor, loadBlock, startBlock, skipBlock, finishBlock, setUnfinished, reopen, addMinutes, followPlan, nextExam, stepOff, homeStartsBlock, renderPlan, miniPlan, homeLine, focusLine };
 })();
