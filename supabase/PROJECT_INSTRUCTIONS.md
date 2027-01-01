@@ -26,6 +26,8 @@ JSON fields (only include what you actually know, never invent):
 
     select nook.log_study('SUBJECT_ID', $json${"covered": "...", "struggled": "...", "next_steps": "...", "minutes": 45, "topics": [{"name": "Binomial theorem", "status": "shaky"}], "tasks": [{"title": "...", "est_min": 30, "priority": 2}]}$json$::jsonb);
 
+**"start my block"**. Run `select nook.subject_context('SUBJECT_ID');`. In `todays_blocks`, take the first block whose status is not "done" or "skipped". Its `prompt` is my message to you, written for this block: say the block's title and minutes in one line, then follow the prompt straight away as if I had typed it. Don't paste the prompt back to me. If there is no block left, or the prompt is empty, tell me and stop. When I say "wrap up", log it to Nook.
+
 **"what's my Nook plan"**. Run `select nook.subject_context('SUBJECT_ID');` and tell me today's block for this subject, what I did recently and the next deadlines.
 
 If we stopped part-way through a task, include it in "tasks" with "status": "open" and say in the title what is left, so it gets planned again.
